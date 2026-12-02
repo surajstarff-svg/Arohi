@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>आरोही – सूरज की साथी</title>
+</head>
+<body style="font-family:sans-serif;text-align:center;padding:40px">
+  <h2>आरोही – सूरज की साथी</h2>
+  <p>नीचे वाला बटन दबाकर आरोही से बात करो।</p>
+
+  <elevenlabs-convai agent-id="यहाँ_अपनी_AGENT_ID_डालो"></elevenlabs-convai>
+  <script src="https://elevenlabs.io/convai-widget/index.js" async type="text/javascript"></script>
+</body>
+</html>
