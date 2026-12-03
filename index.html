@@ -773,6 +773,7 @@ async function handleCommand(question){
 
  const q = question.trim();
  if(!q)return;
+ const commandVersion = speechVersion;
 
  if(/^(बंद करो|रुक जाओ|स्टॉप|stop|अरोही बंद हो जाओ)$/i.test(q)){
   stopApp();
@@ -801,11 +802,11 @@ async function handleCommand(question){
   if(!answer){
    answer = await askGemini(q);
   }
-
-  if(!answer){
-   answer = errorAnswer();
-  }
-
+ if(commandVersion !== speechVersion || !started){
+ busy = false;
+ return;
+ }
+  
  }catch(error){
   console.error(error);
   answer = "माफ कीजिए, कुछ तकनीकी समस्या आ गई।";
