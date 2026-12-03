@@ -573,6 +573,24 @@ function timerAnswer(text){
 // 9. YOUTUBE AND MAP
 // =====================================
 
+
+// =====================================
+// 9. YOUTUBE AND MAP
+// =====================================
+
+// बोले गए वाक्य से YouTube के लिए साफ सर्च शब्द निकालना
+function youtubeQueryFromText(text){
+ return String(text || "")
+  .toLowerCase()
+  .replace(
+   /(यूट्यूब|youtube|पर|का|की|के|मुझे|मेरे लिए|जरा|ज़रा|प्लीज|please|चैनल|channel|वीडियो|video|चलाओ|चलाना|दिखाओ|खोलो|खोलना|खोजो|खोजना|सर्च|करो|करना|बताओ|बताइए|सिखाओ|सिखाइए|सीखना|सीखाओ|मुझे|हिंदी में)/gi,
+   " "
+  )
+  .replace(/\s+/g," ")
+  .trim();
+}
+
+// सीखने वाले सवालों के लिए YouTube ट्यूटोरियल लिंक
 function showLearningVideo(question){
  const box = $("videoBox");
  const label = $("videoText");
@@ -580,39 +598,72 @@ function showLearningVideo(question){
 
  if(!box || !label || !link) return;
 
- const query = question + " बनाने की विधि हिंदी";
+ const query = youtubeQueryFromText(question);
 
  const url =
   "https://www.youtube.com/results?search_query=" +
-  encodeURIComponent(query);
+  encodeURIComponent((query || question) + " tutorial हिंदी");
 
  label.textContent =
-  "आप इसे वीडियो देखकर भी सीख सकते हैं। आपके सवाल से संबंधित वीडियो खोजें।";
+  "आपके विषय से जुड़े कई YouTube ट्यूटोरियल मिलेंगे। अपनी पसंद का वीडियो चुनें।";
 
  link.href = url;
+ link.target = "_blank";
+ link.rel = "noopener noreferrer";
+ link.textContent = "YouTube पर वीडियो देखें";
  box.style.display = "block";
 }
 
+// सीखने से जुड़े वाक्य पहचानना
 function isLearningRequest(text){
- return /(सिखाओ|सिखाइए|बनाना सीख|बनाने का तरीका|कैसे बनाएं|कैसे बनाये|कैसे बनाऊं|रेसिपी|खाना बनाना|खाना बनाने|चाय बनाना|कुकिंग|cooking|recipe|how to make)/i.test(text);
+ return /(सिखाओ|सिखाइए|सीखना|सीखना है|सीखना चाहता|सीखना चाहती|बनाना सीख|बनाने का तरीका|कैसे बनाएं|कैसे बनाये|कैसे बनाऊं|कैसे करें|कैसे करें|तरीका बताओ|ट्यूटोरियल|tutorial|how to|learn|recipe|cooking|रेसिपी|कुकिंग)/i.test(text);
 }
- 
+
+// YouTube चैनल, वीडियो और Google Maps खोलना
 function actionAnswer(text){
- const n = text.toLowerCase().trim();
+ const n = String(text || "").toLowerCase().trim();
 
- if(/(यूट्यूब|youtube|वीडियो|video|चलाओ|दिखाओ|खोलो)/i.test(n)){
-  const query = n.replace(
-   /(यूट्यूब|youtube|वीडियो|video|पर|चलाओ|खोजो|सर्च|दिखाओ|खोलो|करो)/gi,
-   ""
-  ).trim();
+ // YouTube चैनल खोजें
+ if(
+  /(यूट्यूब|youtube)/i.test(n) &&
+  /(चैनल|channel)/i.test(n)
+ ){
+  const query = youtubeQueryFromText(n);
 
-  const url = "https://www.youtube.com/results?search_query=" +
-   encodeURIComponent(query || "Free Fire");
+  if(!query){
+   window.location.href = "https://www.youtube.com";
+   return "YouTube खोल रही हूँ।";
+  }
+
+  const url =
+   "https://www.youtube.com/results?search_query=" +
+   encodeURIComponent(query) +
+   "&sp=EgIQAg%3D%3D";
 
   window.location.href = url;
-  return "YouTube पर वीडियो खोज रही हूँ।";
+  return "आपके बताए चैनल को YouTube पर खोज रही हूँ। चैनल के रिजल्ट में से सही चैनल चुन सकते हैं।";
  }
 
+ // YouTube पर वीडियो खोजें
+ if(/(यूट्यूब|youtube|वीडियो|video|चलाओ|दिखाओ|खोलो|खोजो|सर्च)/i.test(n)){
+
+  const query = youtubeQueryFromText(n);
+
+  if(!query){
+   window.location.href = "https://www.youtube.com";
+   return "YouTube खोल रही हूँ।";
+  }
+
+  const url =
+   "https://www.youtube.com/results?search_query=" +
+   encodeURIComponent(query) +
+   "&sp=EgIQAQ%3D%3D";
+
+  window.location.href = url;
+  return "आपके बताए विषय से जुड़े YouTube वीडियो खोज रही हूँ।";
+ }
+
+ // Google Maps
  const mapMatch = n.match(
   /(.+?)\s*(का रास्ता|कैसे पहुंचे|कैसे पहुँचे|रास्ता बताओ|मैप|नक्शा)/
  );
