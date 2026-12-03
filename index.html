@@ -750,6 +750,13 @@ async function askGemini(question){
    console.error("Gemini returned no answer:",data);
    return null;
   }
+  
+if(isLearningRequest(q)){
+ showLearningVideo(q);
+}else{
+ const box = $("videoBox");
+ if(box) box.style.display = "none";
+}
 
   history.push(
    {role:"user",text:question},
