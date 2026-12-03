@@ -747,8 +747,8 @@ async function askGemini(question){
    return null;
   }
   
-if(isLearningRequest(q)){
- showLearningVideo(q);
+if(isLearningRequest(question)){
+ showLearningVideo(question);
 }else{
  const box = $("videoBox");
  if(box) box.style.display = "none";
