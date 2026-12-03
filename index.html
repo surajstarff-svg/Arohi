@@ -573,6 +573,30 @@ function timerAnswer(text){
 // 9. YOUTUBE AND MAP
 // =====================================
 
+function showLearningVideo(question){
+ const box = $("videoBox");
+ const label = $("videoText");
+ const link = $("videoLink");
+
+ if(!box || !label || !link) return;
+
+ const query = question + " बनाने की विधि हिंदी";
+
+ const url =
+  "https://www.youtube.com/results?search_query=" +
+  encodeURIComponent(query);
+
+ label.textContent =
+  "आप इसे वीडियो देखकर भी सीख सकते हैं। आपके सवाल से संबंधित वीडियो खोजें।";
+
+ link.href = url;
+ box.style.display = "block";
+}
+
+function isLearningRequest(text){
+ return /(सिखाओ|सिखाइए|बनाना सीख|बनाने का तरीका|कैसे बनाएं|कैसे बनाये|कैसे बनाऊं|रेसिपी|खाना बनाना|खाना बनाने|चाय बनाना|कुकिंग|cooking|recipe|how to make)/i.test(text);
+}
+ 
 function actionAnswer(text){
  const n = text.toLowerCase();
 
