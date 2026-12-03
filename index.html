@@ -609,7 +609,7 @@ function actionAnswer(text){
   const url = "https://www.youtube.com/results?search_query=" +
    encodeURIComponent(query || "Free Fire");
 
-  window.open(url,"_blank");
+  window.location.href = url;
   return "YouTube पर वीडियो खोज रही हूँ।";
  }
 
