@@ -4,434 +4,961 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1020">
-<title>Solid AI</title>
+<title>AR OHI AI - Solid AI</title>
+
 <style>
-  body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;font-family:sans-serif;text-align:center;background:#0b1020;color:#fff}
-  h1{margin:0;font-size:32px}
-  #status{font-size:18px;min-height:28px;max-width:480px}
-  #heard{font-size:16px;opacity:.85;min-height:44px;max-width:480px}
-  button{padding:14px 28px;font-size:18px;border:0;border-radius:14px;background:#4f7cff;color:#fff}
-  #gear{background:transparent;font-size:15px;padding:8px 14px;opacity:.8}
-  #orb{width:96px;height:96px;border-radius:50%;background:#4f7cff;opacity:.4}
-  #orb.on{opacity:1;animation:p 1.2s infinite}
-  @keyframes p{50%{transform:scale(1.12)}}
-  #set{display:none;width:100%;max-width:420px;text-align:left;background:#151c33;border-radius:14px;padding:16px;box-sizing:border-box}
-  #set label{display:block;font-size:13px;opacity:.8;margin:10px 0 4px}
-  #set input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #33407a;background:#0b1020;color:#fff;font-size:15px}
-  #set small{display:block;opacity:.6;margin-top:8px;font-size:12px;line-height:1.4}
-  #save{margin-top:14px;padding:10px 20px;font-size:16px}
+*{box-sizing:border-box}
+body{
+ margin:0;min-height:100vh;padding:22px;
+ display:flex;flex-direction:column;align-items:center;
+ justify-content:center;gap:15px;
+ font-family:Arial,sans-serif;text-align:center;
+ background:linear-gradient(145deg,#080d1c,#151d3c);
+ color:white
+}
+h1{font-size:34px;margin:0;color:#80a5ff}
+#subtitle{color:#aebce5;font-size:13px}
+#orb{
+ width:105px;height:105px;border-radius:50%;
+ background:radial-gradient(circle,#9bbcff,#315ce8);
+ box-shadow:0 0 35px #416cff66;opacity:.55;
+ transition:.2s
+}
+#orb.on{opacity:1;animation:pulse 1.2s infinite}
+@keyframes pulse{
+ 50%{transform:scale(1.12);box-shadow:0 0 55px #5484ff}
+}
+#status{font-size:16px;min-height:28px}
+#heard{
+ width:100%;max-width:480px;min-height:65px;
+ padding:13px;border-radius:12px;
+ background:#ffffff0c;color:#dce6ff;
+ overflow-wrap:anywhere;line-height:1.6
+}
+button{
+ border:0;border-radius:12px;padding:13px 22px;
+ font-size:16px;font-weight:bold;cursor:pointer;
+ background:#527eff;color:white
+}
+button:disabled{opacity:.55}
+button:active{transform:scale(.97)}
+.buttons{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#gear{background:#263457}
+#stop{background:#9e3349}
+#set{
+ display:none;width:100%;max-width:440px;
+ padding:17px;background:#17213e;
+ border:1px solid #354773;border-radius:15px;text-align:left
+}
+#set label{display:block;margin:12px 0 5px;font-size:13px}
+#set input{
+ width:100%;padding:12px;border-radius:9px;
+ background:#0b1020;border:1px solid #40517f;
+ color:white;font-size:15px
+}
+#set small{display:block;color:#aab8d8;line-height:1.6;margin-top:12px}
+#save{margin-top:15px;width:100%}
+#clear{background:#5b3547;margin-top:8px;width:100%}
+#typed{
+ width:100%;max-width:440px;padding:12px;
+ border-radius:10px;border:1px solid #354773;
+ background:#101a32;color:white;font-size:15px
+}
+#send{background:#3456a5}
+.footer{font-size:11px;color:#8391b5}
 </style>
 </head>
-<body>
-  <h1>Solid AI</h1>
-  <div id="orb"></div>
-  <div id="status">शुरू करने के लिए नीचे बटन दबाइए।</div>
-  <div id="heard"></div>
-  <button id="btn">▶ Solid AI शुरू करो</button>
-  <button id="gear">⚙ सेटिंग</button>
 
-  <div id="set">
-    <label>आपका नाम</label>
-    <input id="s_name" placeholder="सूरज">
-    <label>Gemini API चाबी (AI जवाबों के लिए)</label>
-    <input id="s_ai" type="password" placeholder="-...">
-    <label>ElevenLabs API चाबी (वैकल्पिक, अच्छी आवाज़ के लिए)</label>
-    <input id="s_el" type="password" placeholder="खाली छोड़ सकते हैं">
-    <label>ElevenLabs Voice ID (वैकल्पिक)</label>
-    <input id="s_voice" placeholder="आरोही वाली आवाज़ की ID">
-    <button id="save">सेव करें</button>
-    <small>चाबियाँ सिर्फ़ इसी फ़ोन में सेव होती हैं, कोड में नहीं। इसलिए यह पेज किसी और को मत दीजिए जिसके पास आपका फ़ोन-ऐप है।</small>
-  </div>
+<body>
+
+<h1>AR OHI AI</h1>
+<div id="subtitle">YOUR PERSONAL SMART VOICE ASSISTANT</div>
+
+<div id="orb"></div>
+
+<div id="status">नमस्ते! अरोही शुरू करने के लिए बटन दबाएँ।</div>
+
+<div id="heard">मैं आपकी आवाज़ सुनने और सवालों के जवाब देने के लिए तैयार हूँ।</div>
+
+<div class="buttons">
+ <button id="btn">▶ AI शुरू करो</button>
+ <button id="stop">■ बंद करो</button>
+</div>
+
+<div class="buttons">
+ <input id="typed" type="text" placeholder="यहाँ अपना सवाल लिखें...">
+ <button id="send">भेजें</button>
+</div>
+
+<button id="gear">⚙ सेटिंग खोलें</button>
+
+<div id="set">
+ <h3>⚙ Solid AI Settings</h3>
+
+ <label>आपका नाम</label>
+ <input id="s_name" placeholder="अपना नाम">
+
+ <label>Gemini API Key</label>
+ <input id="s_ai" type="password" placeholder="Gemini API Key डालें">
+
+ <label>ElevenLabs API Key (वैकल्पिक)</label>
+ <input id="s_el" type="password" placeholder="वैकल्पिक">
+
+ <label>ElevenLabs Voice ID (वैकल्पिक)</label>
+ <input id="s_voice" placeholder="Voice ID">
+
+ <button id="save">सेटिंग सेव करें</button>
+ <button id="clear">सेटिंग साफ करें</button>
+
+ <small>
+ Gemini API Key से AI जवाब मिलेंगे। ElevenLabs वैकल्पिक है।
+ API Key इस ब्राउज़र में सेव होती है। सार्वजनिक ऐप में इसे सुरक्षित रखने के लिए सर्वर बैकएंड जरूरी है।
+ </small>
+</div>
+
+<div class="footer">AR OHI AI • SOLID AI • HINDI VOICE ASSISTANT</div>
 
 <script>
-const GREETING_FILE = ""; // जैसे "greeting.mp3". खाली हो तो ग्रीटिंग भी आवाज़ से बोली जाएगी
-const MODEL = "gemini-2.5-flash";
-const WAKE = /(solid|सॉलिड|सोलिड|सलिड|solix|सोलिक्स|सलेक्स)/i;
+"use strict";
+
+// =====================================
+// 1. BASIC SETTINGS
+// =====================================
 
 const $ = id => document.getElementById(id);
-const NATIVE = !!window.AndroidSTT;
-function onNativeSpeech(t){ onText(t); }
+const MODEL = "gemini-2.5-flash";
 
-// ===== सेटिंग (फ़ोन में सेव) =====
-let S = {name:"सूरज", ai:"", el:"", voice:""};
-try{ Object.assign(S, JSON.parse(localStorage.getItem("solid_ai_settings") || "{}")); }catch(e){}
-function fillSettings(){ $("s_name").value=S.name; $("s_ai").value=S.ai; $("s_el").value=S.el; $("s_voice").value=S.voice; }
-fillSettings();
-$("gear").onclick = ()=>{ const d=$("set"); d.style.display = d.style.display==="block" ? "none" : "block"; };
-$("save").onclick = ()=>{
-  S = {name:$("s_name").value.trim()||"सूरज", ai:$("s_ai").value.trim(), el:$("s_el").value.trim(), voice:$("s_voice").value.trim()};
-  try{ localStorage.setItem("solid_ai_settings", JSON.stringify(S)); }catch(e){}
-  $("set").style.display = "none";
-  setStatus("सेटिंग सेव हो गई।");
+let settings = {
+ name:"",
+ ai:"",
+ el:"",
+ voice:""
 };
 
-let rec=null, wantListen=false, speaking=false, awake=false, started=false, sid=0, busy=false, pending=null, hist=[], loc=null, lastErr="";
-
-function setStatus(t){ $("status").textContent = t; }
-function setHeard(t){ $("heard").textContent = t; }
-
-function stopRec(){
-  if(NATIVE){ try{ AndroidSTT.stopListening(); }catch(e){} }
-  if(rec){ const r=rec; rec=null; try{ r.abort(); }catch(e){} }
+try{
+ const saved = JSON.parse(localStorage.getItem("solid_ai_settings") || "{}");
+ settings = {...settings,...saved};
+}catch(e){
+ console.warn("Settings load error:",e);
 }
 
-// ===== बोलना =====
+function fillSettings(){
+ $("s_name").value = settings.name || "";
+ $("s_ai").value = settings.ai || "";
+ $("s_el").value = settings.el || "";
+ $("s_voice").value = settings.voice || "";
+}
+
+fillSettings();
+
+function status(message){
+ $("status").textContent = message;
+}
+
+function display(message){
+ $("heard").textContent = message;
+}
+
+$("gear").onclick = ()=>{
+ const panel = $("set");
+ panel.style.display =
+  panel.style.display === "block" ? "none" : "block";
+};
+
+$("save").onclick = ()=>{
+ settings = {
+  name:$("s_name").value.trim(),
+  ai:$("s_ai").value.trim(),
+  el:$("s_el").value.trim(),
+  voice:$("s_voice").value.trim()
+ };
+
+ try{
+  localStorage.setItem("solid_ai_settings",JSON.stringify(settings));
+  $("set").style.display = "none";
+  status("सेटिंग सेव हो गई हैं।");
+ }catch(e){
+  status("सेटिंग सेव नहीं हो पाईं। ब्राउज़र स्टोरेज जाँचें।");
+ }
+};
+
+$("clear").onclick = ()=>{
+ if(!confirm("क्या सेव की गई सभी सेटिंग हटानी हैं?"))return;
+
+ localStorage.removeItem("solid_ai_settings");
+ settings = {name:"",ai:"",el:"",voice:""};
+ fillSettings();
+ status("सेटिंग साफ कर दी गई हैं।");
+};
+
+// =====================================
+// 2. APP STATE
+// =====================================
+
+let started = false;
+let listening = false;
+let speaking = false;
+let busy = false;
+let recognition = null;
+let pendingQuestion = null;
+let history = [];
+let lastError = "";
+let timerId = null;
+let activeAudio = null;
+let speechVersion = 0;
+
+const nativeSpeech = !!window.AndroidSTT;
+
+// =====================================
+// 3. SPEECH RECOGNITION
+// =====================================
+
+function stopListening(){
+ listening = false;
+ $("orb").classList.remove("on");
+
+ if(nativeSpeech){
+  try{window.AndroidSTT.stopListening();}catch(e){}
+ }
+
+ if(recognition){
+  const old = recognition;
+  recognition = null;
+  try{old.abort();}catch(e){}
+ }
+}
+
+function listen(){
+ if(!started || speaking || busy || listening)return;
+
+ if(nativeSpeech){
+  listening = true;
+  $("orb").classList.add("on");
+  status("🎤 बोलिए, मैं सुन रही हूँ।");
+
+  try{
+   window.AndroidSTT.startListening();
+  }catch(e){
+   listening = false;
+   $("orb").classList.remove("on");
+   status("फोन का माइक्रोफोन शुरू नहीं हुआ।");
+  }
+  return;
+ }
+
+ const SpeechAPI =
+  window.SpeechRecognition ||
+  window.webkitSpeechRecognition;
+
+ if(!SpeechAPI){
+  status("इस ब्राउज़र में Voice Recognition उपलब्ध नहीं है। Chrome में खोलें।");
+  return;
+ }
+
+ try{
+  const r = new SpeechAPI();
+  recognition = r;
+
+  r.lang = "hi-IN";
+  r.continuous = false;
+  r.interimResults = false;
+  r.maxAlternatives = 1;
+
+  r.onstart = ()=>{
+   if(recognition !== r)return;
+   listening = true;
+   $("orb").classList.add("on");
+   status("🎤 बोलिए, मैं सुन रही हूँ।");
+  };
+
+  r.onresult = event=>{
+   if(recognition !== r)return;
+
+   const result = event.results[event.resultIndex];
+   if(result && result.isFinal){
+    onText(result[0].transcript);
+   }
+  };
+
+  r.onerror = event=>{
+   console.log("Speech recognition error:",event.error);
+
+   if(event.error === "not-allowed" ||
+      event.error === "service-not-allowed"){
+    started = false;
+    listening = false;
+    $("btn").disabled = false;
+    status("माइक्रोफोन की अनुमति नहीं मिली। Chrome में अनुमति चालू करें।");
+   }
+  };
+
+  r.onend = ()=>{
+   if(recognition !== r)return;
+
+   recognition = null;
+   listening = false;
+   $("orb").classList.remove("on");
+
+   if(started && !speaking && !busy){
+    setTimeout(listen,700);
+   }
+  };
+
+  r.start();
+
+ }catch(e){
+  console.error(e);
+  recognition = null;
+  listening = false;
+  setTimeout(listen,1200);
+ }
+}
+
+// Android ऐप से इस नाम पर टेक्स्ट भेजा जा सकता है।
+window.onNativeSpeech = function(text){
+ listening = false;
+ $("orb").classList.remove("on");
+ onText(text);
+};
+
+// =====================================
+// 4. SPEAKING
+// =====================================
+
 function phoneSpeak(text){
-  return new Promise(res=>{
-    let done=false, tm;
-    const fin=()=>{ if(done) return; done=true; clearTimeout(tm); res(); };
-    tm = setTimeout(fin, 4000 + text.length*120);
-    try{
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "hi-IN";
-      const v = speechSynthesis.getVoices().find(x=>x.lang && x.lang.toLowerCase().startsWith("hi"));
-      if(v) u.voice = v;
-      u.onend=fin; u.onerror=fin;
-      speechSynthesis.speak(u);
-    }catch(e){ fin(); }
-  });
+ return new Promise(resolve=>{
+  let finished = false;
+
+  const finish = ()=>{
+   if(finished)return;
+   finished = true;
+   clearTimeout(timeout);
+   resolve();
+  };
+
+  const timeout = setTimeout(finish,12000 + text.length * 150);
+
+  try{
+   if(!("speechSynthesis" in window)){
+    finish();
+    return;
+   }
+
+   speechSynthesis.cancel();
+
+   const utterance = new SpeechSynthesisUtterance(text);
+   utterance.lang = "hi-IN";
+   utterance.rate = 1;
+   utterance.pitch = 1;
+
+   const voices = speechSynthesis.getVoices();
+   const hindiVoice = voices.find(v=>
+    v.lang && v.lang.toLowerCase().startsWith("hi")
+   );
+
+   if(hindiVoice)utterance.voice = hindiVoice;
+
+   utterance.onend = finish;
+   utterance.onerror = finish;
+
+   speechSynthesis.speak(utterance);
+  }catch(e){
+   console.error(e);
+   finish();
+  }
+ });
 }
 
 async function elevenSpeak(text){
-  const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(S.voice), {
-    method:"POST",
-    headers:{"xi-api-key":S.el, "Content-Type":"application/json", "Accept":"audio/mpeg"},
-    body: JSON.stringify({text, model_id:"eleven_multilingual_v2"})
+ const response = await fetch(
+  "https://api.elevenlabs.io/v1/text-to-speech/" +
+  encodeURIComponent(settings.voice),
+  {
+   method:"POST",
+   headers:{
+    "xi-api-key":settings.el,
+    "Content-Type":"application/json",
+    "Accept":"audio/mpeg"
+   },
+   body:JSON.stringify({
+    text:text,
+    model_id:"eleven_multilingual_v2"
+   })
+  }
+ );
+
+ if(!response.ok){
+  throw new Error("ElevenLabs error: " + response.status);
+ }
+
+ const blob = await response.blob();
+ const url = URL.createObjectURL(blob);
+ const audio = new Audio(url);
+ activeAudio = audio;
+
+ try{
+  await new Promise((resolve,reject)=>{
+   audio.onended = resolve;
+   audio.onerror = reject;
+   audio.play().catch(reject);
   });
-  if(!r.ok) throw new Error("el " + r.status);
-  const b = await r.blob();
-  const a = new Audio(URL.createObjectURL(b));
-  await new Promise((res,rej)=>{ a.onended=res; a.onerror=rej; a.play().catch(rej); });
+ }finally{
+  if(activeAudio === audio)activeAudio = null;
+  URL.revokeObjectURL(url);
+ }
 }
 
 async function speak(text){
-  const my = ++sid;
-  speaking = true;
-  stopRec();
+ const myVersion = speechVersion;
+
+ speaking = true;
+ stopListening();
+
+ try{
+  if(settings.el && settings.voice){
+   try{
+    await elevenSpeak(text);
+    return;
+   }catch(e){
+    console.warn("ElevenLabs failed; using phone voice.",e);
+   }
+  }
+
+  if(myVersion !== speechVersion)return;
+
+  await phoneSpeak(text);
+
+ }finally{
+  if(myVersion === speechVersion){
+   speaking = false;
+
+   if(started && !busy){
+    setTimeout(listen,600);
+   }
+  }
+ }
+}
+
+// =====================================
+// 5. GREETING
+// =====================================
+
+async function greeting(){
+ const name = settings.name || "जी";
+ await speak(
+  "नमस्ते " + name +
+  "! मैं अरोही हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
+ );
+}
+
+// =====================================
+// 6. TIME AND DATE
+// =====================================
+
+function timeAnswer(text){
+ const n = text.toLowerCase().replace(/़/g,"").trim();
+ const now = new Date();
+
+ if(/(कितने बजे|कितना बजा|कितना टाइम|टाइम क्या|क्या टाइम|अभी टाइम|समय क्या|क्या समय|अभी कितने बजे|what time)/i.test(n)){
+  return "अभी " + now.toLocaleTimeString("hi-IN",{
+   hour:"numeric",
+   minute:"2-digit",
+   hour12:true
+  }) + " बजे हैं।";
+ }
+
+ if(/(आज की तारीख|तारीख क्या|क्या तारीख|कौन सा दिन|कौनसा दिन|आज क्या वार|आज कौन सा दिन|आज की डेट|what.*date)/i.test(n)){
+  return "आज " + now.toLocaleDateString("hi-IN",{
+   weekday:"long",
+   day:"numeric",
+   month:"long",
+   year:"numeric"
+  }) + " है।";
+ }
+
+ return null;
+}
+
+// =====================================
+// 7. CALCULATOR
+// =====================================
+
+function mathAnswer(text){
+ const n = text.toLowerCase().replace(/,/g,"");
+
+ const m = n.match(
+  /(-?\d+(?:\.\d+)?)\s*(जमा|प्लस|plus|\+|घटा|माइनस|minus|गुणा|multiply|x|\*|भाग|divide|\/)\s*(-?\d+(?:\.\d+)?)/
+ );
+
+ if(!m)return null;
+
+ const a = Number(m[1]);
+ const b = Number(m[3]);
+ const op = m[2];
+ let answer;
+
+ if(/जमा|प्लस|plus|\+/.test(op))answer = a + b;
+ else if(/घटा|माइनस|minus/.test(op))answer = a - b;
+ else if(/गुणा|multiply|x|\*/.test(op))answer = a * b;
+ else{
+  if(b === 0)return "शून्य से भाग नहीं दिया जा सकता।";
+  answer = a / b;
+ }
+
+ return "जवाब है " + answer;
+}
+
+// =====================================
+// 8. TIMER
+// =====================================
+
+function timerAnswer(text){
+ const n = text.toLowerCase();
+
+ const m = n.match(
+  /(\d+)\s*(सेकंड|सेकण्ड|मिनट|घंटा|घंटे)\s*(का|की)?\s*(टाइमर|timer)/
+ );
+
+ if(!m)return null;
+
+ const amount = Number(m[1]);
+ const unit = m[2];
+
+ if(amount <= 0){
+  return "कृपया टाइमर के लिए सही समय बताइए।";
+ }
+
+ const duration =
+  unit.startsWith("सेक") ? amount * 1000 :
+  unit === "मिनट" ? amount * 60000 :
+  amount * 3600000;
+
+ if(timerId)clearTimeout(timerId);
+
+ timerId = setTimeout(()=>{
+  timerId = null;
+
+  const message = "आपका टाइमर पूरा हो गया है।";
+
+  display("अरोही: " + message);
+  status(message);
+
+  // सही सुधार: टाइमर पूरा होने पर सीधे बोलना है।
+  // इसे handleCommand() में दोबारा नहीं भेजना है।
+  if(started){
+   speak(message);
+  }
+
   try{
-    if(S.el && S.voice){
-      try{ await elevenSpeak(text); return; }catch(e){}
-    }
-    await phoneSpeak(text);
-  } finally {
-    if(my === sid){ speaking = false; if(wantListen) setTimeout(listen, 300); }
-  }
+   if("Notification" in window && Notification.permission === "granted"){
+    new Notification("AR OHI AI",{body:message});
+   }
+  }catch(e){}
+
+ },duration);
+
+ return amount + " " + unit + " का टाइमर शुरू कर दिया है।";
 }
 
-async function greet(){
-  const g = "नमस्ते " + S.name + " जी! मैं सॉलिड एआई हूँ। बताइए, मैं आपकी क्या मदद करूँ?";
-  if(GREETING_FILE){
-    try{
-      const a = new Audio(GREETING_FILE);
-      await a.play();
-      await new Promise(r=>{ a.onended=r; a.onerror=r; });
-      return;
-    }catch(e){}
-  }
-  await speak(g);
+// =====================================
+// 9. YOUTUBE AND MAP
+// =====================================
+
+function actionAnswer(text){
+ const n = text.toLowerCase();
+
+ if(/(यूट्यूब|youtube)/i.test(n)){
+  const query = n.replace(
+   /(यूट्यूब|youtube|पर|चलाओ|खोजो|सर्च|दिखाओ|खोलो|करो)/gi,
+   ""
+  ).trim();
+
+  const url = query
+   ? "https://www.youtube.com/results?search_query=" + encodeURIComponent(query)
+   : "https://www.youtube.com/";
+
+  window.open(url,"_blank");
+
+  return query
+   ? "यूट्यूब पर " + query + " खोज रही हूँ।"
+   : "यूट्यूब खोल रही हूँ।";
+ }
+
+ const mapMatch = n.match(
+  /(.+?)\s*(का रास्ता|कैसे पहुंचे|कैसे पहुँचे|रास्ता बताओ|मैप|नक्शा)/
+ );
+
+ if(mapMatch && mapMatch[1]){
+  const place = mapMatch[1].trim();
+
+  window.open(
+   "https://www.google.com/maps/search/" + encodeURIComponent(place),
+   "_blank"
+  );
+
+  return place + " का मैप खोल रही हूँ।";
+ }
+
+ return null;
 }
 
-// ===== अनुमतियाँ (चुपचाप) =====
-async function askMic(){
-  try{ const s = await navigator.mediaDevices.getUserMedia({audio:true}); s.getTracks().forEach(t=>t.stop()); return true; }
-  catch(e){ return false; }
+// =====================================
+// 10. COMMON QUESTIONS
+// =====================================
+
+function smallTalk(text){
+ const n = text.toLowerCase().trim();
+
+ if(/(तुम्हारा नाम|आपका नाम|तुम कौन|आप कौन|who are you)/i.test(n)){
+  return "मेरा नाम अरोही है। मैं आपकी स्मार्ट हिंदी वॉइस असिस्टेंट हूँ।";
+ }
+
+ if(/(कैसी हो|कैसे हो|कैसी हैं|how are you)/i.test(n)){
+  return "मैं ठीक हूँ। आप बताइए, मैं आपकी क्या मदद करूँ?";
+ }
+
+ if(/(धन्यवाद|शुक्रिया|थैंक)/i.test(n)){
+  return "आपका स्वागत है।";
+ }
+
+ if(/^(नमस्ते|हेलो|हैलो|hello|hi)$/i.test(n)){
+  return "नमस्ते! बताइए, क्या मदद करूँ?";
+ }
+
+ if(/(क्या क्या.*कर|क्या कर सकती हो|what can you do)/i.test(n)){
+  return "मैं आपके सवालों के जवाब दे सकती हूँ, समय और तारीख बता सकती हूँ, गणित कर सकती हूँ, टाइमर लगा सकती हूँ और यूट्यूब तथा मैप खोल सकती हूँ।";
+ }
+
+ return null;
 }
-async function askNotif(){
-  try{ if("Notification" in window && Notification.permission==="default") await Notification.requestPermission(); }catch(e){}
+
+// =====================================
+// 11. GEMINI CONNECTION
+// =====================================
+
+async function askGemini(question){
+ lastError = "";
+
+ if(!settings.ai){
+  lastError = "noKey";
+  return null;
+ }
+
+ const contents = [
+  ...history.slice(-10).map(item=>({
+   role:item.role,
+   parts:[{text:item.text}]
+  })),
+  {
+   role:"user",
+   parts:[{text:question}]
+  }
+ ];
+
+ const body = {
+  systemInstruction:{
+   parts:[{
+    text:
+     "तुम अरोही हो, AR OHI AI यानी Solid AI की हिंदी वॉइस असिस्टेंट। " +
+     "उपयोगकर्ता का नाम " + (settings.name || "उपयोगकर्ता") + " है। " +
+     "हमेशा सरल, स्वाभाविक और स्पष्ट हिंदी में जवाब दो। " +
+     "सवाल को ध्यान से समझो। उपयोगी और सही जानकारी दो। " +
+     "अगर किसी बात की जानकारी नहीं है तो साफ बताओ। " +
+     "मनगढ़ंत जानकारी मत बनाओ। जवाब बोलकर सुनाने लायक रखो।"
+   }]
+  },
+  contents:contents,
+  generationConfig:{
+   temperature:0.7,
+   maxOutputTokens:700
+  }
+ };
+
+ try{
+  const response = await fetch(
+   "https://generativelanguage.googleapis.com/v1beta/models/" +
+   MODEL + ":generateContent",
+   {
+    method:"POST",
+    headers:{
+     "Content-Type":"application/json",
+     "x-goog-api-key":settings.ai
+    },
+    body:JSON.stringify(body)
+   }
+  );
+
+  if(!response.ok){
+   const errorText = await response.text();
+   console.error("Gemini API error:",response.status,errorText);
+
+   if(response.status === 400 ||
+      response.status === 401 ||
+      response.status === 403){
+    lastError = "badKey";
+   }else if(response.status === 429){
+    lastError = "limit";
+   }else{
+    lastError = "server";
+   }
+
+   return null;
+  }
+
+  const data = await response.json();
+
+  const answer = data.candidates?.[0]?.content?.parts
+   ?.map(part=>part.text || "")
+   .join(" ")
+   .trim();
+
+  if(!answer){
+   lastError = "empty";
+   console.error("Gemini returned no answer:",data);
+   return null;
+  }
+
+  history.push(
+   {role:"user",text:question},
+   {role:"model",text:answer}
+  );
+
+  if(history.length > 20){
+   history = history.slice(-20);
+  }
+
+  return answer;
+
+ }catch(error){
+  console.error("Gemini connection error:",error);
+  lastError = "network";
+  return null;
+ }
 }
-async function askLocation(){
-  if(!navigator.geolocation) return;
-  await new Promise(res=>navigator.geolocation.getCurrentPosition(
-    p=>{ loc={lat:p.coords.latitude, lng:p.coords.longitude}; res(); }, ()=>res(), {timeout:15000}));
+
+// =====================================
+// 12. ERROR MESSAGES
+// =====================================
+
+function errorAnswer(){
+ if(lastError === "noKey"){
+  return "पहले सेटिंग खोलकर Gemini API Key डालें और सेव करें।";
+ }
+
+ if(lastError === "badKey"){
+  return "Gemini API Key गलत है या इस Key को अनुमति नहीं मिली है। कृपया Key जाँचें।";
+ }
+
+ if(lastError === "limit"){
+  return "Gemini की उपयोग सीमा पूरी हो गई है। कुछ देर बाद कोशिश करें।";
+ }
+
+ if(lastError === "network"){
+  return "इंटरनेट कनेक्शन में समस्या है। इंटरनेट जाँचकर दोबारा पूछें।";
+ }
+
+ if(lastError === "server"){
+  return "Gemini सर्वर से जवाब नहीं मिला। थोड़ी देर बाद कोशिश करें।";
+ }
+
+ return "माफ कीजिए, अभी जवाब नहीं मिल पाया। कृपया दोबारा पूछें।";
 }
-async function keepAwake(){
-  try{ if("wakeLock" in navigator) await navigator.wakeLock.request("screen"); }catch(e){}
+
+// =====================================
+// 13. MAIN COMMAND
+// =====================================
+
+async function handleCommand(question){
+ if(!question || !started)return;
+
+ const q = question.trim();
+ if(!q)return;
+
+ if(/^(बंद करो|रुक जाओ|स्टॉप|stop|अरोही बंद हो जाओ)$/i.test(q)){
+  stopApp();
+  return;
+ }
+
+ if(busy){
+  pendingQuestion = q;
+  return;
+ }
+
+ busy = true;
+ stopListening();
+ status("🧠 अरोही सोच रही है...");
+
+ let answer = null;
+
+ try{
+  answer =
+   timeAnswer(q) ||
+   mathAnswer(q) ||
+   timerAnswer(q) ||
+   actionAnswer(q) ||
+   smallTalk(q);
+
+  if(!answer){
+   answer = await askGemini(q);
+  }
+
+  if(!answer){
+   answer = errorAnswer();
+  }
+
+ }catch(error){
+  console.error(error);
+  answer = "माफ कीजिए, कुछ तकनीकी समस्या आ गई।";
+ }
+
+ display("अरोही: " + answer);
+ status("जवाब तैयार है।");
+
+ busy = false;
+
+ await speak(answer);
+
+ if(pendingQuestion && started){
+  const next = pendingQuestion;
+  pendingQuestion = null;
+  handleCommand(next);
+ }
 }
-document.addEventListener("visibilitychange", ()=>{
-  if(document.visibilityState==="visible" && started){ keepAwake(); if(wantListen) listen(); }
+
+// =====================================
+// 14. VOICE AND TEXT INPUT
+// =====================================
+
+function onText(text){
+ if(!text || !started)return;
+
+ const clean = String(text).trim();
+ if(!clean)return;
+
+ display("आपने कहा: " + clean);
+
+ if(busy){
+  pendingQuestion = clean;
+  return;
+ }
+
+ handleCommand(clean);
+}
+
+$("send").onclick = ()=>{
+ const question = $("typed").value.trim();
+ if(!question)return;
+
+ if(!started){
+  status("पहले AI शुरू करें।");
+  return;
+ }
+
+ $("typed").value = "";
+ onText(question);
+};
+
+$("typed").addEventListener("keydown",event=>{
+ if(event.key === "Enter"){
+  $("send").click();
+ }
 });
 
-// ===== सुनना =====
-function listen(){
-  if(speaking) return;
-  if(NATIVE){
-    $("orb").classList.add("on");
-    setStatus(awake ? "🎤 बोलिए, मैं सुन रही हूँ" : "🎤 \"सॉलिड एआई\" बोलकर बुलाइए");
-    AndroidSTT.startListening();
-    return;
-  }
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR){ setStatus("इस ब्राउज़र में सुनने की सुविधा नहीं है। Chrome में खोलिए।"); return; }
-  stopRec();
-  const r = new SR();
-  rec = r;
-  r.lang="hi-IN"; r.continuous=true; r.interimResults=false;
-  r.onstart = ()=>{
-    $("orb").classList.add("on");
-    setStatus(awake ? "🎤 बोलिए, मैं सुन रही हूँ" : "🎤 \"सॉलिड एआई\" बोलकर बुलाइए");
-  };
-  r.onresult = e=>{
-    for(let i=e.resultIndex; i<e.results.length; i++){
-      if(e.results[i].isFinal) onText(e.results[i][0].transcript.trim());
-    }
-  };
-  r.onerror = e=>{
-    if(e.error==="not-allowed" || e.error==="service-not-allowed"){
-      wantListen=false;
-      setStatus("माइक्रोफोन की अनुमति बंद है। फ़ोन की सेटिंग में जाकर माइक्रोफोन चालू कीजिए।");
-    }
-  };
-  r.onend = ()=>{
-    if(rec!==r) return;
-    $("orb").classList.remove("on");
-    if(wantListen && !speaking) setTimeout(listen, 400);
-  };
-  try{ r.start(); }catch(e){ setTimeout(listen, 800); }
-}
-
-async function onText(t){
-  if(!t) return;
-  setHeard("आपने कहा: " + t);
-  if(busy){ if(awake) pending = t; return; }
-  if(!awake){
-    if(WAKE.test(t)){
-      awake = true;
-      const rest = t.replace(WAKE, "").trim();
-      if(!rest){ await speak("जी " + S.name + " जी, बोलिए।"); return; }
-      await handleCommand(rest);
-    }
-    return;
-  }
-  await handleCommand(t);
-}
-
-// ===== काम जो फ़ोन खुद करता है =====
-const norm = t => t.toLowerCase().replace(/़/g, "").trim();
-
-function timeDateAnswer(t){
-  const n = norm(t), now = new Date();
-  if(/(कितने बजे|टाइम क्या|समय क्या|क्या टाइम|क्या समय|what time)/.test(n))
-    return "अभी " + now.toLocaleTimeString("hi-IN", {hour:"numeric", minute:"2-digit"}) + " हुए हैं।";
-  if(/(आज की तारीख|तारीख क्या|क्या तारीख|कौन सा दिन|कौनसा दिन|आज क्या वार|what.*date)/.test(n))
-    return "आज " + now.toLocaleDateString("hi-IN", {weekday:"long", day:"numeric", month:"long", year:"numeric"}) + " है।";
-  return null;
-}
-
-function mathAnswer(t){
-  const m = norm(t).match(/(\d+(?:\.\d+)?)\s*(जमा|प्लस|plus|\+|घटा|माइनस|minus|-|गुणा|x|\*|भाग|divided by|\/)\s*(\d+(?:\.\d+)?)/);
-  if(!m) return null;
-  const a=parseFloat(m[1]), b=parseFloat(m[3]), o=m[2]; let r;
-  if(/जमा|प्लस|plus|\+/.test(o)) r=a+b;
-  else if(/घटा|माइनस|minus|-/.test(o)) r=a-b;
-  else if(/गुणा|x|\*/.test(o)) r=a*b;
-  else { if(b===0) return "शून्य से भाग नहीं हो सकता।"; r=a/b; }
-  return "जवाब है " + (Math.round(r*1000)/1000);
-}
-
-// टाइमर (स्क्रीन चालू और ऐप खुला हो तब बजेगा)
-function timerAnswer(t){
-  const m = norm(t).match(/(\d+)\s*(सेकंड|सेकण्ड|मिनट|घंटा|घंटे)\s*(का|की)?\s*(टाइमर|timer)/);
-  if(!m) return null;
-  const n = parseInt(m[1],10), u = m[2];
-  const ms = u.startsWith("सेक") ? n*1000 : u==="मिनट" ? n*60000 : n*3600000;
-  setTimeout(()=>{
-    speak("टाइमर पूरा हो गया " + S.name + " जी।");
-    try{ if("Notification" in window && Notification.permission==="granted") new Notification("Solid AI", {body:"टाइमर पूरा हो गया"}); }catch(e){}
-  }, ms);
-  return n + " " + u + " का टाइमर शुरू कर दिया।";
-}
-
-// कॉल, यूट्यूब, मैप, गूगल
-function actionAnswer(t){
-  const n = norm(t);
-  let m;
-  if(/(कॉल|फोन)\s*(करो|लगाओ|कर दो|मिलाओ)/.test(n) || /(call)/.test(n)){
-    const digits = n.replace(/[^\d+]/g, "");
-    if(digits.length >= 5){ setTimeout(()=>{ location.href = "tel:" + digits; }, 1200); return "कॉल लगा रही हूँ।"; }
-  }
-  if((m = n.match(/(.+?)\s*(यूट्यूब|youtube)\s*(पर)?\s*(चलाओ|खोजो|सर्च|दिखाओ|खोलो)?/)) && /(यूट्यूब|youtube)/.test(n)){
-    const q = n.replace(/(यूट्यूब|youtube|पर|चलाओ|खोजो|सर्च|दिखाओ|खोलो|करो)/g, "").trim();
-    setTimeout(()=>{ window.open("https://www.youtube.com/results?search_query=" + encodeURIComponent(q), "_blank"); }, 1200);
-    return "यूट्यूब पर खोल रही हूँ।";
-  }
-  if((m = n.match(/(.+?)\s*(का रास्ता|कैसे पहुँचे|कैसे पहुंचें|रास्ता बताओ|मैप)/)) && m[1]){
-    const q = m[1].replace(/(मुझे|को|तक)/g, "").trim();
-    setTimeout(()=>{ window.open("https://www.google.com/maps/search/" + encodeURIComponent(q), "_blank"); }, 1200);
-    return q + " का रास्ता मैप में खोल रही हूँ।";
-  }
-  return null;
-}
-
-function smallTalk(t){
-  const n = norm(t);
-  if(/(क्या[\s-]*क्या.*(कर|सक)|कर सक(ती|ते|ता) हो|what can you do)/.test(n))
-    return "मैं आपके हर सवाल का जवाब दे सकती हूँ, ख़बर और मौसम देख सकती हूँ, समय और तारीख़ बता सकती हूँ, हिसाब कर सकती हूँ, टाइमर लगा सकती हूँ, कॉल लगा सकती हूँ, और मैप या यूट्यूब खोल सकती हूँ। मुझे रोकने के लिए बोलिए, बंद करो।";
-  if(/(तुम्हारा नाम|आपका नाम|तुम कौन|आप कौन|who are you)/.test(n))
-    return "मेरा नाम सॉलिड एआई है। मैं आपकी वॉइस असिस्टेंट हूँ।";
-  if(/(कैसी हो|कैसे हो|कैसी हैं|कैसे हैं|how are you)/.test(n))
-    return "मैं बिल्कुल ठीक हूँ। आप बताइए, मैं क्या कर सकती हूँ?";
-  if(/(धन्यवाद|शुक्रिया|थैंक)/.test(n))
-    return "आपका स्वागत है " + S.name + " जी।";
-  if(/^(नमस्ते|हेलो|हैलो|hello|hi)$/.test(n))
-    return "नमस्ते " + S.name + " जी! बोलिए, क्या मदद करूँ?";
-  return null;
-}
-
-
-// ===== GEMINI AI SYSTEM =====
-async function callGemini(messages, withSearch=false) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-
-  const contents = messages.map(m => ({
-    role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: Array.isArray(m.content)
-      ? m.content.map(x => x.text || "").join(" ")
-      : String(m.content || "") }]
-  }));
-
-  const body = {
-    systemInstruction: {
-      parts: [{
-        text: `तुम Solid AI हो। उपयोगकर्ता का नाम ${S.name} है।
-        सरल और स्पष्ट हिंदी में जवाब दो।
-        जवाब बोलकर सुनाया जाएगा, इसलिए छोटे वाक्य रखो।`
-      }]
-    },
-    contents,
-    generationConfig: {
-      temperature: 0.7,
-      maxOutputTokens: 700
-    }
-  };
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": S.ai
-    },
-    body: JSON.stringify(body)
-  });
-
-  return response;
-}
-
-async function askAI(t) {
-  lastErr = "";
-
-  if (!S.ai) {
-    lastErr = "noKey";
-    return null;
-  }
-
-  const messages = [
-    ...hist.slice(-8),
-    { role: "user", content: t }
-  ];
-
-  try {
-    const r = await callGemini(messages);
-
-    if (r.status === 400 || r.status === 403 || r.status === 401) {
-      lastErr = "badKey";
-      return null;
-    }
-
-    if (r.status === 429) {
-      lastErr = "limit";
-      return null;
-    }
-
-    if (!r.ok) {
-      lastErr = "http";
-      return null;
-    }
-
-    const j = await r.json();
-
-    const txt = j.candidates?.[0]?.content?.parts
-      ?.map(p => p.text || "")
-      .join(" ");
-
-    return txt ? txt.trim() : null;
-
-  } catch (e) {
-    lastErr = "net";
-    return null;
-  }
-}
-
-// बिना AI के "X कौन है / क्या है" (हिंदी विकिपीडिया)
-async function wikiAnswer(t){
-  const m = t.match(/(.+?)\s*(कौन है|कौन थे|कौन थी|कौन हैं|क्या है|क्या होता है|क्या होती है|के बारे में बताओ|के बारे में बताइए)/);
-  if(!m) return null;
-  const q = m[1].replace(/^(यह|ये|वो|वह|आखिर)\s+/, "").trim();
-  if(!q) return null;
-  try{
-    const s = await fetch("https://hi.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch=" + encodeURIComponent(q));
-    const sj = await s.json();
-    const title = sj.query && sj.query.search && sj.query.search[0] && sj.query.search[0].title;
-    if(!title) return null;
-    const p = await fetch("https://hi.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(title));
-    const pj = await p.json();
-    return pj.extract ? pj.extract.split("।").slice(0,2).join("।").trim() + "।" : null;
-  }catch(e){ return null; }
-}
-
-function errMessage(){
-  if(lastErr==="badKey") return "AI की चाबी गलत लग रही है। सेटिंग में जाकर दोबारा डालिए।";
-  if(lastErr==="limit") return "AI की सीमा या बैलेंस ख़त्म हो गया लगता है। थोड़ी देर बाद कोशिश कीजिए।";
-  if(lastErr==="net") return "इंटरनेट में दिक़्क़त लग रही है। दोबारा पूछिए।";
-  if(lastErr==="noKey") return "सेटिंग में AI की चाबी डालिए, तब मैं हर सवाल का जवाब दे पाऊँगी।";
-  return "माफ़ कीजिए, अभी जवाब नहीं ला पाई। दोबारा पूछिए।";
-}
-
-async function handleCommand(t){
-  if(/(बंद करो|रुक जाओ|स्टॉप|stop)/i.test(t)){
-    awake = false;
-    await speak("ठीक है। ज़रूरत हो तो सॉलिड एआई बोलकर बुलाइए।");
-    return;
-  }
-  busy = true;
-  setStatus("सोच रही हूँ…");
-  let ans = null;
-  try{
-    ans = timerAnswer(t) || timeDateAnswer(t) || mathAnswer(t) || actionAnswer(t) || smallTalk(t);
-    if(!ans) ans = await askAI(t);
-    if(!ans && lastErr==="noKey") ans = await wikiAnswer(t);
-    if(!ans) ans = errMessage();
-  }catch(e){ ans = "माफ़ कीजिए, कुछ गड़बड़ हो गई। दोबारा पूछिए।"; }
-  hist.push({role:"user", content:t}, {role:"assistant", content:ans});
-  if(hist.length > 16) hist = hist.slice(-16);
-  busy = false;
-  setHeard("जवाब: " + ans);
-  await speak(ans);
-  if(pending){ const p = pending; pending = null; await handleCommand(p); }
-}
+// =====================================
+// 15. START AND STOP
+// =====================================
 
 async function start(){
-  if(started) return;
-  started = true;
-  $("btn").style.display = "none";
-  setStatus("शुरू हो रही है…");
-  keepAwake();
-  await greet();
-  const ok = await askMic();
-  if(!ok){
-    started = false;
-    $("btn").textContent = "🎤 फिर से कोशिश करो";
-    $("btn").style.display = "inline-block";
-    setStatus("माइक्रोफोन की अनुमति नहीं मिली। फ़ोन की सेटिंग → ऐप्स → अनुमतियाँ में माइक्रोफोन चालू कीजिए, फिर बटन दबाइए।");
-    return;
+ if(started)return;
+
+ started = true;
+ $("btn").disabled = true;
+ status("अरोही शुरू हो रही है...");
+
+ try{
+  if(!nativeSpeech){
+   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    throw new Error("Microphone API unavailable");
+   }
+
+   const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+   stream.getTracks().forEach(track=>track.stop());
   }
-  if(!NATIVE){ await askNotif(); }
-  await askLocation();
-  wantListen = true;
+ }catch(error){
+  console.error("Microphone permission error:",error);
+  started = false;
+  $("btn").disabled = false;
+  status("माइक्रोफोन की अनुमति नहीं मिली। Chrome की Site Settings में Microphone Allow करें।");
+  return;
+ }
+
+ $("btn").disabled = false;
+
+ if(!settings.ai){
+  status("माइक्रोफोन तैयार है। Gemini Key सेटिंग में डालें।");
+ }else{
+  status("अरोही तैयार है।");
+ }
+
+ await greeting();
+
+ if(started){
   listen();
+ }
+}
+
+function stopApp(){
+ started = false;
+ busy = false;
+ pendingQuestion = null;
+
+ // चल रही आवाज को बंद करें
+ speechVersion++;
+
+ stopListening();
+
+ try{
+  if("speechSynthesis" in window){
+   speechSynthesis.cancel();
+  }
+ }catch(e){}
+
+ if(activeAudio){
+  try{
+   activeAudio.pause();
+   activeAudio.currentTime = 0;
+  }catch(e){}
+  activeAudio = null;
+ }
+
+ speaking = false;
+ $("btn").disabled = false;
+
+ status("अरोही बंद है।");
+ display("दोबारा शुरू करने के लिए AI शुरू करो दबाएँ।");
 }
 
 $("btn").onclick = start;
+$("stop").onclick = stopApp;
+
+// =====================================
+// 16. PAGE VISIBILITY
+// =====================================
+
+document.addEventListener("visibilitychange",()=>{
+ if(document.visibilityState === "visible" &&
+    started && !speaking && !busy && !listening){
+  setTimeout(listen,500);
+ }
+});
+
+// =====================================
+// 17. INITIAL STATUS
+// =====================================
+
+status("नमस्ते! अरोही शुरू करने के लिए बटन दबाएँ।");
+
 </script>
+
 </body>
-</html>
+</html>t=cover">
