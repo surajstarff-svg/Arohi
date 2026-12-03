@@ -791,25 +791,21 @@ async function handleCommand(question){
 
  let answer = null;
 
- try{
-  answer =
-   timeAnswer(q) ||
-   mathAnswer(q) ||
-   timerAnswer(q) ||
-   actionAnswer(q) ||
-   smallTalk(q);
+ answer =
+  timeAnswer(q) ||
+  mathAnswer(q) ||
+  timerAnswer(q) ||
+  actionAnswer(q) ||
+  smallTalk(q);
 
-  if(!answer){
-   answer = await askGemini(q);
-  }
- if(commandVersion !== speechVersion || !started){
+ if(!answer){
+  answer = await askGemini(q);
+ }
+
+// AI बंद हो चुका हो तो पुराना जवाब नहीं बोलना है।
+if(commandVersion !== speechVersion || !started){
  busy = false;
  return;
- }
-  
- }catch(error){
-  console.error(error);
-  answer = "माफ कीजिए, कुछ तकनीकी समस्या आ गई।";
  }
 
  display("अरोही: " + answer);
