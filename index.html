@@ -278,39 +278,88 @@ function smallTalk(t){
   return null;
 }
 
-// ===== AI (सीधे Anthropic से) =====
-async function callClaude(messages, withSearch){
+
+// ===== GEMINI AI SYSTEM =====
+async function callGemini(messages, withSearch=false) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+
+  const contents = messages.map(m => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: Array.isArray(m.content)
+      ? m.content.map(x => x.text || "").join(" ")
+      : String(m.content || "") }]
+  }));
+
   const body = {
-    model: MODEL, max_tokens: 500,
-    system: "तुम सॉलिड एआई हो, एक हिंदी वॉइस असिस्टेंट। उपयोगकर्ता का नाम " + S.name + " है। जवाब सरल हिंदी में, 2-3 छोटे वाक्यों में दो, क्योंकि जवाब बोलकर सुनाया जाएगा। कोई सूची, तारा, लिंक या मार्कडाउन मत लिखो। अभी का समय: " + new Date().toLocaleString("hi-IN") + "." + (loc ? " उपयोगकर्ता का स्थान (अक्षांश, देशांतर): " + loc.lat.toFixed(2) + ", " + loc.lng.toFixed(2) + "." : "") + " ख़बर, मौसम या ताज़ा जानकारी के लिए वेब खोज इस्तेमाल करो।",
-    messages
+    systemInstruction: {
+      parts: [{
+        text: `तुम Solid AI हो। उपयोगकर्ता का नाम ${S.name} है।
+        सरल और स्पष्ट हिंदी में जवाब दो।
+        जवाब बोलकर सुनाया जाएगा, इसलिए छोटे वाक्य रखो।`
+      }]
+    },
+    contents,
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 700
+    }
   };
-  if(withSearch) body.tools = [{type:"web_search_20250305", name:"web_search", max_uses:3}];
-  const ctrl = new AbortController();
-  const to = setTimeout(()=>ctrl.abort(), 30000);
-  try{
-    return await fetch("https://api.anthropic.com/v1/messages", {
-      method:"POST",
-      headers:{"x-api-key":S.ai, "anthropic-version":"2023-06-01", "content-type":"application/json", "anthropic-dangerous-direct-browser-access":"true"},
-      body: JSON.stringify(body), signal: ctrl.signal
-    });
-  } finally { clearTimeout(to); }
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": S.ai
+    },
+    body: JSON.stringify(body)
+  });
+
+  return response;
 }
 
-async function askAI(t){
+async function askAI(t) {
   lastErr = "";
-  if(!S.ai){ lastErr = "noKey"; return null; }
-  const messages = [...hist.slice(-8), {role:"user", content:t}];
-  try{
-    let r = await callClaude(messages, true);
-    if(r.status === 400) r = await callClaude(messages, false); // वेब खोज उपलब्ध न हो तो बिना उसके
-    if(r.status === 401){ lastErr = "badKey"; return null; }
-    if(r.status === 429){ lastErr = "limit"; return null; }
-    if(!r.ok){ lastErr = "http"; return null; }
+
+  if (!S.ai) {
+    lastErr = "noKey";
+    return null;
+  }
+
+  const messages = [
+    ...hist.slice(-8),
+    { role: "user", content: t }
+  ];
+
+  try {
+    const r = await callGemini(messages);
+
+    if (r.status === 400 || r.status === 403 || r.status === 401) {
+      lastErr = "badKey";
+      return null;
+    }
+
+    if (r.status === 429) {
+      lastErr = "limit";
+      return null;
+    }
+
+    if (!r.ok) {
+      lastErr = "http";
+      return null;
+    }
+
     const j = await r.json();
-    const txt = (j.content || []).filter(b=>b.type==="text").map(b=>b.text).join(" ");
-    return txt ? txt.replace(/[*#`_>\[\]]/g, "").replace(/\s+/g, " ").trim() : null;
-  }catch(e){ lastErr = "net"; return null; }
+
+    const txt = j.candidates?.[0]?.content?.parts
+      ?.map(p => p.text || "")
+      .join(" ");
+
+    return txt ? txt.trim() : null;
+
+  } catch (e) {
+    lastErr = "net";
+    return null;
+  }
 }
 
 // बिना AI के "X कौन है / क्या है" (हिंदी विकिपीडिया)
