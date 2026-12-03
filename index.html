@@ -807,7 +807,7 @@ if(commandVersion !== speechVersion || !started){
  busy = false;
  return;
  }
-
+if(!answer) answer = errorAnswer();
  display("अरोही: " + answer);
  status("जवाब तैयार है।");
 
