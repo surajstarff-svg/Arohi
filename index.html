@@ -699,7 +699,7 @@ async function askGemini(question){
    }else if(response.status === 429){
     lastError = "limit";
    }else{
-    lastError = "server";
+    lastError = "server: HTTP " + response.status + " — " + errorText.slice(0,250);
    }
 
    return null;
@@ -757,8 +757,8 @@ function errorAnswer(){
   return "इंटरनेट कनेक्शन में समस्या है। इंटरनेट जाँचकर दोबारा पूछें।";
  }
 
- if(lastError === "server"){
-  return "Gemini सर्वर से जवाब नहीं मिला। थोड़ी देर बाद कोशिश करें।";
+ if(lastError.startsWith("server:")){
+  return "Gemini की समस्या: " + lastError.slice(8);
  }
 
  return "माफ कीजिए, अभी जवाब नहीं मिल पाया। कृपया दोबारा पूछें।";
