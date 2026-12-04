@@ -464,29 +464,61 @@ async function greeting(){
 // 6. TIME AND DATE
 // =====================================
 
+
 function timeAnswer(text){
- const n = text.toLowerCase().replace(/़/g,"").trim();
- const now = new Date();
+  const n = text.toLowerCase().replace(/़/g,"").trim();
 
- if(/(कितने बजे|कितना बजा|कितना टाइम|टाइम क्या|क्या टाइम|अभी टाइम|समय क्या|क्या समय|अभी कितने बजे|what time)/i.test(n)){
-  return "अभी " + now.toLocaleTimeString("hi-IN",{
-   hour:"numeric",
-   minute:"2-digit",
-   hour12:true
-  }) + " बजे हैं।";
- }
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
 
- if(/(आज की तारीख|तारीख क्या|क्या तारीख|कौन सा दिन|कौनसा दिन|आज क्या वार|आज कौन सा दिन|आज की डेट|what.*date)/i.test(n)){
-  return "आज " + now.toLocaleDateString("hi-IN",{
-   weekday:"long",
-   day:"numeric",
-   month:"long",
-   year:"numeric"
-  }) + " है।";
- }
+  const get = type => Number(parts.find(p => p.type === type).value);
 
- return null;
+  const year = get("year");
+  const month = get("month");
+  const day = get("day");
+
+  const futureMatch = n.match(/(?:आज से\s*)?(\d+)\s*दिन(?:ों)?\s*(?:के\s*)?बाद/);
+
+  if(futureMatch){
+    const days = Number(futureMatch[1]);
+    const future = new Date(Date.UTC(year, month - 1, day + days));
+
+    return days + " दिन बाद तारीख " +
+      new Intl.DateTimeFormat("hi-IN", {
+        timeZone: "UTC",
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+      }).format(future) + " होगी।";
+  }
+
+  if(/(कितने बजे|कितना बजा|कितना टाइम|टाइम क्या|क्या टाइम|अभी टाइम|समय क्या|क्या समय|अभी कितने बजे|what time)/i.test(n)){
+    return "अभी " + new Intl.DateTimeFormat("hi-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    }).format(new Date()) + " बजे हैं।";
+  }
+
+  if(/(आज की तारीख|तारीख क्या|क्या तारीख|कौन सा दिन|कौनसा दिन|आज क्या वार|आज कौन सा दिन|आज की डेट|what.*date)/i.test(n)){
+    return "आज " + new Intl.DateTimeFormat("hi-IN", {
+      timeZone: "Asia/Kolkata",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    }).format(new Date()) + " है।";
+  }
+
+  return null;
 }
+
 
 // =====================================
 // 7. CALCULATOR
