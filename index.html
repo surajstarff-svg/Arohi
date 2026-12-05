@@ -138,8 +138,14 @@ button:active{transform:scale(.97)}
 
 try{
  const saved = JSON.parse(localStorage.getItem("solid_ai_settings") || "{}");
- settings = {...settings,...saved};
+ settings = {
+  name: saved.name || "",
+  el: saved.el || "",
+  voice: saved.voice || ""
+ };
 }catch(e){
+ console.warn("Settings load error:",e);
+}
  console.warn("Settings load error:",e);
 }
 
