@@ -136,6 +136,18 @@ button:active{transform:scale(.97)}
 // 1. BASIC SETTINGS
 // =====================================
 
+// =====================================
+// 1. BASIC SETTINGS
+// =====================================
+
+const $ = id => document.getElementById(id);
+
+let settings = {
+ name:"",
+ el:"",
+ voice:""
+};
+
 try{
  const saved = JSON.parse(localStorage.getItem("solid_ai_settings") || "{}");
  settings = {
@@ -146,12 +158,9 @@ try{
 }catch(e){
  console.warn("Settings load error:",e);
 }
- console.warn("Settings load error:",e);
-}
 
 function fillSettings(){
  $("s_name").value = settings.name || "";
- $("s_ai").value = settings.ai || "";
  $("s_el").value = settings.el || "";
  $("s_voice").value = settings.voice || "";
 }
@@ -173,11 +182,11 @@ $("gear").onclick = ()=>{
 };
 
 $("save").onclick = ()=>{
- let settings = {
- name:"",
- el:"",
- voice:""
-};
+ settings = {
+  name:$("s_name").value.trim(),
+  el:$("s_el").value.trim(),
+  voice:$("s_voice").value.trim()
+ };
 
  try{
   localStorage.setItem("solid_ai_settings",JSON.stringify(settings));
@@ -192,11 +201,11 @@ $("clear").onclick = ()=>{
  if(!confirm("क्या सेव की गई सभी सेटिंग हटानी हैं?"))return;
 
  localStorage.removeItem("solid_ai_settings");
- settings = {name:"",ai:"",el:"",voice:""};
+ settings = {name:"",el:"",voice:""};
  fillSettings();
  status("सेटिंग साफ कर दी गई हैं।");
 };
-
+ 
 // =====================================
 // 2. APP STATE
 // =====================================
