@@ -136,10 +136,6 @@ button:active{transform:scale(.97)}
 // 1. BASIC SETTINGS
 // =====================================
 
-// =====================================
-// 1. BASIC SETTINGS
-// =====================================
-
 const $ = id => document.getElementById(id);
 
 let settings = {
@@ -611,11 +607,6 @@ function timerAnswer(text){
 // 9. YOUTUBE AND MAP
 // =====================================
 
-
-// =====================================
-// 9. YOUTUBE AND MAP
-// =====================================
-
 // बोले गए वाक्य से YouTube के लिए साफ सर्च शब्द निकालना
 function youtubeQueryFromText(text){
  return String(text || "")
@@ -662,25 +653,7 @@ function actionAnswer(text){
  const n = String(text || "").toLowerCase().trim();
 
  // YouTube चैनल खोजें
- if(
-  /(यूट्यूब|youtube)/i.test(n) &&
-  /(चैनल|channel)/i.test(n)
- ){
-  const query = youtubeQueryFromText(n);
-
-  if(!query){
-   window.location.href = "https://www.youtube.com";
-   return "YouTube खोल रही हूँ।";
-  }
-
-  const url =
-   "https://www.youtube.com/results?search_query=" +
-   encodeURIComponent(query) +
-   "&sp=EgIQAg%3D%3D";
-
-  window.location.href = url;
-  return "आपके बताए चैनल को YouTube पर खोज रही हूँ। चैनल के रिजल्ट में से सही चैनल चुन सकते हैं।";
- }
+ status("अरोही तैयार है।");
 
  // YouTube पर वीडियो खोजें
  if(/(यूट्यूब|youtube|वीडियो|video|चलाओ|दिखाओ|खोलो|खोजो|सर्च)/i.test(n)){
