@@ -167,12 +167,11 @@ $("gear").onclick = ()=>{
 };
 
 $("save").onclick = ()=>{
- settings = {
-  name:$("s_name").value.trim(),
-  ai:$("s_ai").value.trim(),
-  el:$("s_el").value.trim(),
-  voice:$("s_voice").value.trim()
- };
+ let settings = {
+ name:"",
+ el:"",
+ voice:""
+};
 
  try{
   localStorage.setItem("solid_ai_settings",JSON.stringify(settings));
