@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'solid-ai-android-project.zip'
+      - 'solid-ai-android-project-J5-fixed.zip'
       - '.github/workflows/build-android-apk.yml'
 
 permissions:
@@ -27,8 +27,6 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: ''
 
       - name: Install Android SDK packages
         run: |
@@ -42,17 +40,19 @@ jobs:
       - name: Extract Android project
         run: |
           mkdir -p android-src
-          unzip -q solid-ai-android-project.zip -d android-src
-          test -f android-src/settings.gradle
-          test -f android-src/app/build.gradle
+          unzip -q solid-ai-android-project-J5-fixed.zip -d android-src
+          PROJECT_DIR="android-src/solid-ai-android-project"
+          test -f "$PROJECT_DIR/settings.gradle"
+          test -f "$PROJECT_DIR/app/build.gradle"
 
       - name: Build debug APK
-        run: gradle --no-daemon -p android-src assembleDebug
+        run: |
+          gradle --no-daemon -p android-src/solid-ai-android-project assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: solid-ai-debug-apk
-          path: android-src/app/build/outputs/apk/debug/*.apk
+          name: solid-ai-J5-debug-apk
+          path: android-src/solid-ai-android-project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
