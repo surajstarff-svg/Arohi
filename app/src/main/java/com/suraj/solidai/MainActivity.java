@@ -85,7 +85,7 @@ private boolean waitingForAI = false;
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(10), dp(14), dp(6));
+        root.setPadding(dp(14), dp(16), dp(14), dp(12));
         root.setBackgroundColor(Color.rgb(8, 11, 20));
 
         TextView title = label("SOLID AI", 28, Color.rgb(0, 217, 255));
