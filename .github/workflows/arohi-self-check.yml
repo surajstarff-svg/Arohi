@@ -1,0 +1,105 @@
+name: Arohi AI Self-Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Project area to validate"
+        required: true
+        type: choice
+        options:
+          - all
+          - website
+          - android
+      request:
+        description: "Owner's improvement request (recorded in the audit report)"
+        required: false
+        type: string
+        default: "Run a safe project health check"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arohi-self-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Read-only project audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approved source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run website structure audit
+        run: |
+          set -e
+          python scripts/arohi_project_audit.py | tee arohi-audit-report.txt
+          for file in .arohi-inline-script-*.js; do
+            if [ -f "$file" ]; then
+              node --check "$file"
+              rm "$file"
+            fi
+          done
+          {
+            echo "## Arohi AI Self-Check"
+            echo ""
+            echo "- Requested target: ${{ inputs.target }}"
+            echo "- Owner request: ${{ inputs.request }}"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Website HTML audit and inline JavaScript syntax: passed"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Java 17
+        if: inputs.target == 'all' || inputs.target == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        if: inputs.target == 'all' || inputs.target == 'android'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Set up Android SDK
+        if: inputs.target == 'all' || inputs.target == 'android'
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        if: inputs.target == 'all' || inputs.target == 'android'
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build Android debug APK
+        if: inputs.target == 'all' || inputs.target == 'android'
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arohi-self-check-report
+          path: arohi-audit-report.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Android review APK
+        if: (inputs.target == 'all' || inputs.target == 'android') && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arohi-self-check-android-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
