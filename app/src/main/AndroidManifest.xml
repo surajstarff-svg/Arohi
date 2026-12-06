@@ -9,7 +9,7 @@
     </queries>
     <application
         android:allowBackup="true"
-        android:label="Solid AI"
+        android:label="Arohi AI"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <activity
