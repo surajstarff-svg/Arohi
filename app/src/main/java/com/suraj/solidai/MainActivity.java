@@ -27,6 +27,7 @@ import android.widget.Toast;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Calendar;
 import java.util.Locale;
 import android.os.Handler;
 import android.os.Looper;
@@ -66,6 +67,8 @@ private final Handler mainHandler =
 
 private JSONArray aiHistory = new JSONArray();
 private boolean waitingForAI = false;
+
+private Runnable timerRunnable;
 
 
     @Override public void onCreate(Bundle state) {
@@ -301,6 +304,62 @@ private boolean waitingForAI = false;
         speak(clean);
     }
 
+    private String timeAnswer(String text) {
+        String n = text.toLowerCase(Locale.ROOT).replace("़", "").trim();
+        if (n.matches(".*(कितने बजे|कितना बजा|कितना टाइम|टाइम क्या|समय क्या|अभी टाइम|अभी कितने बजे|समय|टाइम).*")) {
+            return "अभी समय है " + new SimpleDateFormat("hh:mm a", new Locale("hi", "IN")).format(new Date());
+        }
+        if (n.matches(".*(तारीख|आज कौन सा दिन|आज कौनसा दिन|कौन सा वार).*")) {
+            return "आज " + new SimpleDateFormat("EEEE, d MMMM yyyy", new Locale("hi", "IN")).format(new Date()) + " है।";
+        }
+        java.util.regex.Matcher future = java.util.regex.Pattern.compile("(\\d+)\\s*दिन(?:ों)?\\s*(?:के\\s*)?बाद").matcher(n);
+        if (future.find()) {
+            int days = Integer.parseInt(future.group(1));
+            Calendar date = Calendar.getInstance();
+            date.add(Calendar.DAY_OF_YEAR, days);
+            return days + " दिन बाद " + new SimpleDateFormat("EEEE, d MMMM yyyy", new Locale("hi", "IN")).format(date.getTime()) + " होगा।";
+        }
+        return null;
+    }
+
+    private String timerAnswer(String text) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(\\d+)\\s*(सेकंड|सेकण्ड|मिनट|घंटा|घंटे)\\s*(का|की)?\\s*(टाइमर|timer)",
+                java.util.regex.Pattern.CASE_INSENSITIVE
+        ).matcher(text.toLowerCase(Locale.ROOT));
+        if (!m.find()) return null;
+        long amount = Long.parseLong(m.group(1));
+        if (amount <= 0) return "कृपया टाइमर के लिए सही समय बताइए।";
+        String unit = m.group(2);
+        long duration = unit.startsWith("सेक") ? amount * 1000L
+                : unit.equals("मिनट") ? amount * 60000L : amount * 3600000L;
+        if (timerRunnable != null) mainHandler.removeCallbacks(timerRunnable);
+        timerRunnable = () -> {
+            timerRunnable = null;
+            reply("आपका टाइमर पूरा हो गया है।");
+        };
+        mainHandler.postDelayed(timerRunnable, duration);
+        return amount + " " + unit + " का टाइमर शुरू कर दिया है।";
+    }
+
+    private String smallTalkAnswer(String text) {
+        String n = text.toLowerCase(Locale.ROOT).trim();
+        if (n.matches(".*(तुम्हारा नाम|आपका नाम|तुम कौन|आप कौन|who are you).*")) {
+            return "मेरा नाम अरोही है। मैं आपकी स्मार्ट हिंदी AI असिस्टेंट हूँ।";
+        }
+        if (n.matches(".*(कैसी हो|कैसे हो|कैसी हैं|how are you).*")) {
+            return "मैं ठीक हूँ। बताइए, मैं आपकी क्या मदद करूँ?";
+        }
+        if (n.matches(".*(धन्यवाद|शुक्रिया|थैंक).*")) return "आपका स्वागत है।";
+        if (n.matches("^(नमस्ते|नमस्कार|हेलो|हैलो|hello|hi)[!,. ]*$")) {
+            return "नमस्ते सर! बताइए, मैं आपकी क्या मदद करूँ?";
+        }
+        if (n.matches(".*(क्या कर सकती हो|क्या क्या.*कर|what can you do).*")) {
+            return "मैं सवालों के जवाब दे सकती हूँ, समय और तारीख बता सकती हूँ, गणित कर सकती हूँ, टाइमर लगा सकती हूँ और YouTube तथा Maps खोल सकती हूँ।";
+        }
+        return null;
+    }
+
     private String mathAnswer(String text) {
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
                 "(-?\\d+(?:\\.\\d+)?)\\s*(जमा|प्लस|plus|\\+|घटा|माइनस|minus|गुणा|multiply|x|\\*|भाग|divide|/)\\s*(-?\\d+(?:\\.\\d+)?)",
@@ -366,12 +425,19 @@ private boolean waitingForAI = false;
             reply(name.isEmpty() ? "आपने अभी अपना नाम नहीं बताया है।" : "आपका नाम " + name + " है।");
             return;
         }
-        if (q.contains("समय") || q.contains("टाइम")) {
-            reply("अभी समय है " + new SimpleDateFormat("hh:mm a", new Locale("hi","IN")).format(new Date()));
+        String time = timeAnswer(q);
+        if (time != null) {
+            reply(time);
             return;
         }
-        if (q.contains("तारीख") || q.contains("आज कौन सा दिन")) {
-            reply("आज " + new SimpleDateFormat("EEEE, d MMMM yyyy", new Locale("hi","IN")).format(new Date()) + " है।");
+        String timer = timerAnswer(q);
+        if (timer != null) {
+            reply(timer);
+            return;
+        }
+        String smallTalk = smallTalkAnswer(q);
+        if (smallTalk != null) {
+            reply(smallTalk);
             return;
         }
         String calculation = mathAnswer(q);
@@ -627,6 +693,7 @@ private String sendToAI(String question) throws Exception {
     }
 
     @Override protected void onDestroy() {
+        if (timerRunnable != null) mainHandler.removeCallbacks(timerRunnable);
         if (recognizer != null) recognizer.destroy();
         if (tts != null) tts.shutdown();
         networkExecutor.shutdownNow();
