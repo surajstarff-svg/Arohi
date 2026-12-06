@@ -1,6 +1,13 @@
 name: Arohi AI Self-Check
 
 on:
+  push:
+    branches: [ "feature/arohi-self-check-runner" ]
+    paths:
+      - "index.html"
+      - "scripts/**"
+      - "app/**"
+      - ".github/workflows/arohi-self-check.yml"
   workflow_dispatch:
     inputs:
       target:
