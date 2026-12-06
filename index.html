@@ -7,65 +7,39 @@
 <title>Arohi AI — आपकी हिंदी AI मैनेजर</title>
 
 <style>
+:root{color-scheme:dark;--bg:#070b18;--panel:rgba(17,25,49,.78);--panel2:rgba(25,37,72,.82);--line:rgba(126,157,255,.24);--text:#f4f7ff;--muted:#aab8d8;--accent:#7c9cff;--accent2:#b18cff;--input:#0c142a;--shadow:0 24px 80px #0008}
+:root.light{color-scheme:light;--bg:#edf2ff;--panel:rgba(255,255,255,.82);--panel2:rgba(242,246,255,.95);--line:rgba(70,94,170,.18);--text:#17213d;--muted:#64708e;--accent:#365fd8;--accent2:#8456d8;--input:#f6f8ff;--shadow:0 24px 70px #33447720}
 *{box-sizing:border-box}
-body{
- margin:0;min-height:100vh;padding:22px;
- display:flex;flex-direction:column;align-items:center;
- justify-content:center;gap:15px;
- font-family:Arial,sans-serif;text-align:center;
- background:linear-gradient(145deg,#080d1c,#151d3c);
- color:white
-}
-h1{font-size:34px;margin:0;color:#80a5ff}
-#subtitle{color:#aebce5;font-size:13px}
-#orb{
- width:105px;height:105px;border-radius:50%;
- background:radial-gradient(circle,#9bbcff,#315ce8);
- box-shadow:0 0 35px #416cff66;opacity:.55;
- transition:.2s
-}
+body{margin:0;min-height:100vh;padding:28px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:Inter,system-ui,"Noto Sans Devanagari",Arial,sans-serif;text-align:center;color:var(--text);background:radial-gradient(ellipse at 12% 8%,#354eaa66,transparent 35%),radial-gradient(ellipse at 90% 90%,#7944b855,transparent 34%),var(--bg);transition:background .25s,color .25s}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(to bottom,#0008,transparent)}
+h1{font-size:clamp(28px,5vw,40px);letter-spacing:.12em;margin:0;background:linear-gradient(100deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+#subtitle{color:var(--muted);font-size:14px;margin-top:-7px}
+#orb{width:116px;height:116px;border-radius:50%;margin:8px auto 0;background:radial-gradient(circle at 35% 30%,#fff,#9ab8ff 15%,#5374f4 48%,#6339b8 76%,#151b48);box-shadow:0 0 28px #658aff88,0 0 80px #7355e944,inset 0 0 18px #ffffff88;opacity:.78;transition:.25s}
 #orb.on{opacity:1;animation:pulse 1.2s infinite}
-@keyframes pulse{
- 50%{transform:scale(1.12);box-shadow:0 0 55px #5484ff}
-}
-#status{font-size:16px;min-height:28px}
-#heard{
- width:100%;max-width:480px;min-height:65px;
- padding:13px;border-radius:12px;
- background:#ffffff0c;color:#dce6ff;
- overflow-wrap:anywhere;line-height:1.6
-}
-button{
- border:0;border-radius:12px;padding:13px 22px;
- font-size:16px;font-weight:bold;cursor:pointer;
- background:#527eff;color:white
-}
-button:disabled{opacity:.55}
+@keyframes pulse{50%{transform:scale(1.09);box-shadow:0 0 55px #5484ff,0 0 100px #8057ee88}}
+#status{font-size:15px;min-height:24px;color:var(--accent);font-weight:650}
+#heard{width:100%;max-width:600px;min-height:92px;padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--panel2);color:var(--text);overflow-wrap:anywhere;line-height:1.7;text-align:left;box-shadow:inset 0 1px #ffffff0c}
+button{border:1px solid transparent;border-radius:13px;padding:13px 20px;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(110deg,#4c72e8,#8254d6);color:white;box-shadow:0 8px 24px #4569d833;transition:transform .16s,filter .16s}
+button:hover{filter:brightness(1.08);transform:translateY(-1px)}
+button:disabled{opacity:.55;cursor:not-allowed}
 button:active{transform:scale(.97)}
-.buttons{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-#gear{background:#263457}
+.buttons{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:600px}
+#gear,#theme{background:var(--panel2);color:var(--text);border-color:var(--line);box-shadow:none}
 #stop{background:#9e3349}
-#set{
- display:none;width:100%;max-width:440px;
- padding:17px;background:#17213e;
- border:1px solid #354773;border-radius:15px;text-align:left
-}
-#set label{display:block;margin:12px 0 5px;font-size:13px}
-#set input{
- width:100%;padding:12px;border-radius:9px;
- background:#0b1020;border:1px solid #40517f;
- color:white;font-size:15px
-}
-#set small{display:block;color:#aab8d8;line-height:1.6;margin-top:12px}
-#save{margin-top:15px;width:100%}
-#clear{background:#5b3547;margin-top:8px;width:100%}
-#typed{
- width:100%;max-width:440px;padding:12px;
- border-radius:10px;border:1px solid #354773;
- background:#101a32;color:white;font-size:15px
-}
-#send{background:#3456a5}
-.footer{font-size:11px;color:#8391b5}
+#set{display:none;width:100%;max-width:600px;padding:22px;background:var(--panel);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:20px;text-align:left;box-shadow:var(--shadow)}
+#set h3{margin-top:0}
+#set label{display:block;margin:14px 0 6px;font-size:13px;color:var(--muted)}
+#set input{width:100%;padding:13px;border-radius:11px;background:var(--input);border:1px solid var(--line);color:var(--text);font-size:15px}
+#set small{display:block;color:var(--muted);line-height:1.6;margin-top:12px}
+#save{margin-top:15px;width:100%}#clear{background:#704054;margin-top:8px;width:100%}
+#typed{flex:1;min-width:180px;padding:14px 16px;border-radius:13px;border:1px solid var(--line);background:var(--input);color:var(--text);font-size:15px;outline:none}
+#typed:focus,#set input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #688cff25}
+#send{min-width:100px}
+#videoBox{backdrop-filter:blur(18px);box-shadow:var(--shadow)}
+#videoBox h3{margin-top:0}
+.footer{font-size:11px;color:var(--muted);padding-top:4px}
+@media(min-width:700px){body{padding:42px 24px}#orb{width:130px;height:130px}}
+@media(max-width:420px){body{padding:22px 13px}.buttons button{flex:1}#typed{width:100%;flex-basis:100%}#send{width:100%}}
 </style>
 </head>
 
@@ -99,7 +73,7 @@ button:active{transform:scale(.97)}
  <button id="send">भेजें</button>
 </div>
 
-<button id="gear">⚙ सेटिंग खोलें</button>
+<div class="buttons"><button id="gear">⚙ सेटिंग खोलें</button><button id="theme" type="button">☀️ Light Mode</button></div>
 
 <div id="set">
  <h3>⚙ Arohi AI Settings</h3>
@@ -170,6 +144,15 @@ function status(message){
 function display(message){
  $("heard").textContent = message;
 }
+
+const themeButton = $("theme");
+function applyTheme(mode){
+ document.documentElement.classList.toggle("light",mode === "light");
+ themeButton.textContent = mode === "light" ? "🌙 Dark Mode" : "☀️ Light Mode";
+ try{localStorage.setItem("arohi_theme",mode);}catch(e){}
+}
+applyTheme(localStorage.getItem("arohi_theme") || "dark");
+themeButton.onclick = ()=>applyTheme(document.documentElement.classList.contains("light") ? "dark" : "light");
 
 $("gear").onclick = ()=>{
  const panel = $("set");
