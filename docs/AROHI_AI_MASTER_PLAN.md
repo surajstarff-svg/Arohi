@@ -83,3 +83,10 @@ Premium futuristic design with restrained blue/purple accents and glass-inspired
 8. Run tests, security review, Android build, and deployment verification.
 
 This document records approved requirements. It does not mean these features are already implemented.
+
+## 10. Self-improvement and controlled auto-fix
+- The Owner may instruct Arohi in natural language to audit and improve the website, Android app, or backend.
+- Arohi must inspect the actual repository, create a scoped plan, work in an isolated branch, run tests/builds, and provide a preview and evidence.
+- Production merge/deployment, secret or permission changes, destructive actions, and other consequential changes require explicit Owner approval.
+- Use a narrowly scoped GitHub App/OAuth integration and server-side task orchestration; never embed provider tokens in the app or website.
+- Follow `docs/SELF_IMPROVEMENT_ENGINE.md`. This is a target specification until the backend, authorization, task queue, CI integration, and client controls are implemented and tested.
