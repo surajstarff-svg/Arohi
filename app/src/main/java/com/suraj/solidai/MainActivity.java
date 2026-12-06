@@ -85,24 +85,24 @@ private boolean waitingForAI = false;
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(22), dp(18), dp(14));
+        root.setPadding(dp(14), dp(10), dp(14), dp(6));
         root.setBackgroundColor(Color.rgb(8, 11, 20));
 
         TextView title = label("SOLID AI", 28, Color.rgb(0, 217, 255));
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-        root.addView(title, new LinearLayout.LayoutParams(-1, dp(48)));
+        root.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
 
         TextView subtitle = label("आपका हिंदी वॉइस असिस्टेंट", 14, Color.LTGRAY);
         subtitle.setGravity(Gravity.CENTER);
-        root.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(30)));
+        root.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(24)));
 
         ScrollView scroll = new ScrollView(this);
         chat = label("", 16, Color.WHITE);
         chat.setPadding(dp(12), dp(12), dp(12), dp(12));
         scroll.addView(chat);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
-        sp.setMargins(0, dp(12), 0, dp(12));
+        sp.setMargins(0, dp(8), 0, dp(8));
         root.addView(scroll, sp);
 
         input = new EditText(this);
@@ -111,7 +111,7 @@ private boolean waitingForAI = false;
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(Color.GRAY);
         input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0,217,255)));
-        root.addView(input, new LinearLayout.LayoutParams(-1, dp(52)));
+        root.addView(input, new LinearLayout.LayoutParams(-1, dp(44)));
 
         Button send = new Button(this);
         send.setText("भेजें");
@@ -127,11 +127,11 @@ private boolean waitingForAI = false;
         Button mic = new Button(this);
         mic.setText("🎙 बोलने के लिए दबाएँ");
         mic.setOnClickListener(v -> startListening());
-        root.addView(mic, new LinearLayout.LayoutParams(-1, dp(54)));
+        root.addView(mic, new LinearLayout.LayoutParams(-1, dp(48)));
 
-        TextView note = label("पहला संस्करण • माइक दबाकर बोलें • मेमोरी इसी फोन में रहती है", 11, Color.GRAY);
+        TextView note = label("माइक दबाकर बोलें • मेमोरी इसी फोन में रहती है", 10, Color.GRAY);
         note.setGravity(Gravity.CENTER);
-        root.addView(note, new LinearLayout.LayoutParams(-1, dp(34)));
+        root.addView(note, new LinearLayout.LayoutParams(-1, dp(24)));
 
         setContentView(root);
     }
@@ -186,7 +186,9 @@ private boolean waitingForAI = false;
     }
 
     private String cleanAnswer(String text) {
-        return text.replace("**", "")
+        return text.replace("Arohi AI", "Solid AI")
+                .replace("Arohi", "Solid AI")
+                .replace("**", "")
                 .replace("__", "")
                 .replace("`", "")
                 .replaceAll("(?m)^#{1,6}\\s*", "")
