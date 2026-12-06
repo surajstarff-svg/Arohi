@@ -45,6 +45,24 @@ button:active{transform:scale(.97)}
 .footer{font-size:11px;color:var(--muted);padding-top:4px}
 @media(min-width:700px){body{padding:42px 24px}#orb{width:130px;height:130px}}
 @media(max-width:420px){body{padding:22px 13px}.buttons button{flex:1}#typed{width:100%;flex-basis:100%}#send{width:100%}}
+/* Responsive chat composer */
+@media(max-width:600px){
+ body{height:var(--app-height,100dvh);min-height:0;overflow:hidden;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 8px);justify-content:flex-start;gap:7px}
+ h1{margin-top:8px;font-size:clamp(25px,7vw,32px)}
+ #subtitle{font-size:12px;margin-top:-5px}
+ #orb{width:54px;height:54px;margin:0 auto}
+ #status{font-size:12px;min-height:18px}
+ .buttons{gap:6px}
+ .buttons button{padding:9px 10px;font-size:12px;min-width:0}
+ #heard{min-height:44px;max-height:74px;overflow:auto;padding:10px 12px;font-size:13px;line-height:1.45}
+ #history{flex:1;min-height:42px;max-height:none;padding:8px 12px}
+ .composer{flex-wrap:nowrap;flex-shrink:0;padding-bottom:2px}
+ #typed{width:auto;min-width:0;flex:1 1 auto;flex-basis:0;padding:12px;font-size:16px}
+ #send{width:auto;min-width:68px;flex:0 0 auto}
+ #set{position:fixed;z-index:20;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 12px);bottom:calc(env(safe-area-inset-bottom) + 12px);width:auto;max-width:none;overflow:auto}
+ #videoBox{max-height:110px;overflow:auto}
+ .footer{display:none}
+}
 </style>
 </head>
 
@@ -56,6 +74,12 @@ button:active{transform:scale(.97)}
 <div id="orb"></div>
 
 <div id="status">नमस्ते! अरोही शुरू करने के लिए बटन दबाएँ।</div>
+
+<div class="buttons">
+ <button id="btn">▶ AI शुरू करो</button>
+ <button id="stop">■ बंद करो</button>
+</div>
+<div class="buttons"><button id="gear">⚙ सेटिंग खोलें</button><button id="theme" type="button">☀️ Light Mode</button><button id="clearHistory" type="button">🧹 चैट साफ करें</button></div>
 
 <div id="heard">मैं आपकी आवाज़ सुनने और सवालों के जवाब देने के लिए तैयार हूँ।</div>
 <div id="history" aria-live="polite" aria-label="चैट इतिहास"></div>
@@ -69,17 +93,10 @@ button:active{transform:scale(.97)}
 </div>
 
 
-<div class="buttons">
- <button id="btn">▶ AI शुरू करो</button>
- <button id="stop">■ बंद करो</button>
-</div>
-
-<div class="buttons">
- <input id="typed" type="text" placeholder="यहाँ अपना सवाल लिखें...">
+<div class="buttons composer">
+ <input id="typed" type="text" enterkeyhint="send" placeholder="यहाँ अपना सवाल लिखें...">
  <button id="send">भेजें</button>
 </div>
-
-<div class="buttons"><button id="gear">⚙ सेटिंग खोलें</button><button id="theme" type="button">☀️ Light Mode</button><button id="clearHistory" type="button">🧹 चैट साफ करें</button></div>
 
 <div id="set">
  <h3>⚙ Arohi AI Settings</h3>
@@ -111,6 +128,17 @@ button:active{transform:scale(.97)}
 
 <script>
 "use strict";
+
+// Keep the message field above the mobile keyboard.
+(function(){
+ const syncHeight=()=>{
+  const height=window.visualViewport?window.visualViewport.height:window.innerHeight;
+  document.documentElement.style.setProperty("--app-height",Math.round(height)+"px");
+ };
+ syncHeight();
+ window.addEventListener("resize",syncHeight,{passive:true});
+ if(window.visualViewport)window.visualViewport.addEventListener("resize",syncHeight,{passive:true});
+})();
 
 // =====================================
 // 1. BASIC SETTINGS
@@ -935,8 +963,12 @@ $("send").onclick = ()=>{
  onText(question);
 };
 
+$("typed").addEventListener("focus",()=>{
+ setTimeout(()=> $("typed").scrollIntoView({block:"nearest",behavior:"smooth"}),80);
+});
 $("typed").addEventListener("keydown",event=>{
  if(event.key === "Enter"){
+  event.preventDefault();
   $("send").click();
  }
 });
