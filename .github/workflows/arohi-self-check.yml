@@ -69,28 +69,28 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Java 17
-        if: inputs.target == 'all' || inputs.target == 'android'
+        if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'android'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 8.9
-        if: inputs.target == 'all' || inputs.target == 'android'
+        if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'android'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
       - name: Set up Android SDK
-        if: inputs.target == 'all' || inputs.target == 'android'
+        if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'android'
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK packages
-        if: inputs.target == 'all' || inputs.target == 'android'
+        if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'android'
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build Android debug APK
-        if: inputs.target == 'all' || inputs.target == 'android'
+        if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'android'
         run: gradle --no-daemon assembleDebug
 
       - name: Upload audit report
@@ -103,7 +103,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Android review APK
-        if: (inputs.target == 'all' || inputs.target == 'android') && success()
+        if: (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'android') && success()
         uses: actions/upload-artifact@v4
         with:
           name: arohi-self-check-android-apk
