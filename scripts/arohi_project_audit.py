@@ -64,7 +64,7 @@ def main():
         # Website and Android must point to the exact same chat endpoint.
         if ANDROID.exists():
             android_source = ANDROID.read_text(encoding="utf-8")
-            android_match = re.search(r'AI_API_URL\\s*=\\s*"([^"]+)"', android_source)
+            android_match = re.search(r'AI_API_URL\s*=\s*"([^"]+)"', android_source)
             web_match = re.search(r'"(https://[^"]+/api/chat)"', source)
             if not android_match or not web_match:
                 errors.append("Could not verify the AI chat endpoint in both clients")
