@@ -68,6 +68,13 @@ jobs:
             echo "- Website HTML audit and inline JavaScript syntax: passed"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Check AI Worker health endpoint
+        run: |
+          set -e
+          curl --fail --silent --show-error --max-time 20 \
+            https://solid-ai-api.surajstarff.workers.dev/health
+          echo
+
       - name: Set up Java 17
         if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'android'
         uses: actions/setup-java@v4
