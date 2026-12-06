@@ -2,6 +2,7 @@ package com.suraj.solidai;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -67,7 +68,7 @@ private boolean waitingForAI = false;
         prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
         tts = new TextToSpeech(this, this);
         buildScreen();
-        addLine("Solid AI", "नमस्ते! मैं Solid AI हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
+        addLine("Arohi AI", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
     }
 
     private int dp(int n) {
@@ -124,12 +125,23 @@ private boolean waitingForAI = false;
         });
         root.addView(send, new LinearLayout.LayoutParams(-1, dp(48)));
 
+        Button company = new Button(this);
+        company.setText("👑 कंपनी कंट्रोल • Owner / CEO");
+        company.setOnClickListener(v -> showCompanyControl());
+        root.addView(company, new LinearLayout.LayoutParams(-1, dp(46)));
+
+        Button memory = new Button(this);
+        memory.setText(prefs.getBoolean("memory_enabled", false)
+                ? "🧠 मेमोरी: अनुमति चालू" : "🧠 मेमोरी: अनुमति बंद");
+        memory.setOnClickListener(v -> toggleMemory(memory));
+        root.addView(memory, new LinearLayout.LayoutParams(-1, dp(44)));
+
         Button mic = new Button(this);
         mic.setText("🎙 बोलने के लिए दबाएँ");
         mic.setOnClickListener(v -> startListening());
         root.addView(mic, new LinearLayout.LayoutParams(-1, dp(48)));
 
-        TextView note = label("माइक दबाकर बोलें • मेमोरी इसी फोन में रहती है", 10, Color.GRAY);
+        TextView note = label("Arohi: आपकी मैनेजर • आप: Owner / CEO • मेमोरी केवल आपकी अनुमति से", 10, Color.GRAY);
         note.setGravity(Gravity.CENTER);
         root.addView(note, new LinearLayout.LayoutParams(-1, dp(24)));
 
@@ -186,8 +198,8 @@ private boolean waitingForAI = false;
     }
 
     private String cleanAnswer(String text) {
-        return text.replace("Arohi AI", "Solid AI")
-                .replace("Arohi", "Solid AI")
+        return text.replace("SOLID AI", "Arohi AI")
+                .replace("Solid AI", "Arohi AI")
                 .replace("**", "")
                 .replace("__", "")
                 .replace("`", "")
@@ -197,7 +209,7 @@ private boolean waitingForAI = false;
 
     private void reply(String text) {
         String clean = cleanAnswer(text);
-        addLine("Solid AI", clean);
+        addLine("Arohi AI", clean);
         speak(clean);
     }
 
@@ -205,12 +217,16 @@ private boolean waitingForAI = false;
         String q = raw.toLowerCase(Locale.ROOT).trim();
         addLine("आप", raw);
 
-        if (q.contains("मेरा नाम") && !q.contains("क्या") && (q.contains("है") || q.contains("याद"))) {
+        if (q.contains("मेरा नाम") && !q.contains("क्या") && (q.contains("याद रखना") || q.contains("याद रखो"))) {
             java.util.regex.Matcher nameMatcher =
                     java.util.regex.Pattern.compile("मेरा नाम\\s+(.+?)\\s+है").matcher(raw);
             if (nameMatcher.find()) {
                 String name = nameMatcher.group(1).trim();
                 if (!name.isEmpty()) {
+                    if (!prefs.getBoolean("memory_enabled", false)) {
+                        reply("सर, मेमोरी की अनुमति अभी बंद है। पहले मेमोरी अनुमति चालू करें, फिर नाम याद रखने को कहें।");
+                        return;
+                    }
                     prefs.edit().putString("name", name).apply();
                     String remaining = raw.substring(nameMatcher.end())
                             .replaceFirst("^[\\s।,!?]+", "").trim();
@@ -228,6 +244,10 @@ private boolean waitingForAI = false;
                 reply("कृपया कहें, मेरा नाम सूरज है।");
                 return;
             }
+        }
+        if (q.contains("मेरा नाम") && !q.contains("क्या") && q.contains("है") && !q.contains("याद")) {
+            reply("जी सर, मैं इसे अभी स्थायी मेमोरी में सेव नहीं करूँगी। अगर आप चाहते हैं कि मैं याद रखूँ, तो मेमोरी अनुमति चालू करके 'इसे याद रखना' कहें।");
+            return;
         }
         if (q.contains("मेरा नाम क्या") || q.contains("मुझे क्या नाम")) {
             String name = prefs.getString("name", "");
@@ -270,7 +290,8 @@ private boolean waitingForAI = false;
         }
         if (q.contains("भूल जाओ") || q.contains("मेमोरी साफ")) {
             prefs.edit().remove("name").apply();
-            reply("फोन में सेव किया गया नाम हटा दिया है।");
+            aiHistory = new JSONArray();
+            reply("जी सर, सेव किया गया नाम और इस सत्र की बातचीत का संदर्भ साफ कर दिया है।");
             return;
         }
         if (q.matches("(नमस्ते|नमस्कार|हेलो|हाय)[!,. ]*")) {
@@ -416,13 +437,67 @@ private String sendToAI(String question) throws Exception {
     }
 }
 
-    private void openWeb(String url) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            startActivity(intent);
-        } catch (Exception e) {
-            Toast.makeText(this, "लिंक नहीं खुल सका।", Toast.LENGTH_SHORT).show();
+    private void toggleMemory(Button button) {
+        boolean enabled = prefs.getBoolean("memory_enabled", false);
+        if (enabled) {
+            new AlertDialog.Builder(this)
+                    .setTitle("मेमोरी अनुमति बंद करें?")
+                    .setMessage("बंद करने पर Arohi नई निजी जानकारी स्थायी रूप से सेव नहीं करेगी। पहले से सेव नाम हटाना है?")
+                    .setPositiveButton("बंद करें और नाम हटाएँ", (d, w) -> {
+                        prefs.edit().putBoolean("memory_enabled", false).remove("name").apply();
+                        button.setText("🧠 मेमोरी: अनुमति बंद");
+                        reply("जी सर, मेमोरी अनुमति बंद कर दी है और सेव नाम हटा दिया है।");
+                    })
+                    .setNegativeButton("केवल बंद करें", (d, w) -> {
+                        prefs.edit().putBoolean("memory_enabled", false).apply();
+                        button.setText("🧠 मेमोरी: अनुमति बंद");
+                        reply("जी सर, नई मेमोरी सेव करना बंद कर दिया है।");
+                    })
+                    .setNeutralButton("रद्द करें", null)
+                    .show();
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle("मेमोरी की अनुमति")
+                    .setMessage("अनुमति देने पर Arohi केवल वही निजी जानकारी सेव करेगी जिसे आप साफ तौर पर 'याद रखना' कहेंगे। अनुमति कभी भी बंद कर सकते हैं।")
+                    .setPositiveButton("अनुमति दें", (d, w) -> {
+                        prefs.edit().putBoolean("memory_enabled", true).apply();
+                        button.setText("🧠 मेमोरी: अनुमति चालू");
+                        reply("जी सर, मेमोरी अनुमति चालू है। अब केवल आपके स्पष्ट निर्देश पर जानकारी याद रखूँगी।");
+                    })
+                    .setNegativeButton("नहीं", null)
+                    .show();
         }
+    }
+
+    private void showCompanyControl() {
+        String message = "कंपनी का अधिकार क्रम\n\n"
+                + "आप — Owner / CEO / Final Authority\n"
+                + "Arohi AI — Chief AI Manager\n"
+                + "AI Employees — Arohi की टीम\n\n"
+                + "Arohi आपके निर्देश लेगी, काम को विभागों में बाँटेगी और आपको रिपोर्ट देगी। "
+                + "बाहरी या संवेदनशील कार्रवाई से पहले आपकी स्पष्ट मंजूरी जरूरी होगी।\n\n"
+                + "टीम के वास्तविक parallel AI agents और सर्वर-आधारित task execution अगले विकास चरण में जोड़े जाएँगे; यह स्क्रीन अभी अधिकार और नियंत्रण का आधार है।";
+        new AlertDialog.Builder(this)
+                .setTitle("👑 Arohi AI Company")
+                .setMessage(message)
+                .setPositiveButton("ठीक है", null)
+                .show();
+    }
+
+    private void openWeb(String url) {
+        new AlertDialog.Builder(this)
+                .setTitle("आपकी अनुमति चाहिए")
+                .setMessage("Arohi यह लिंक बाहरी ऐप/ब्राउज़र में खोलेगी:\n" + url + "\n\nक्या आप आगे बढ़ना चाहते हैं?")
+                .setPositiveButton("हाँ, खोलें", (dialog, which) -> {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        Toast.makeText(this, "लिंक नहीं खुल सका।", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("रद्द करें", null)
+                .show();
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
