@@ -70,6 +70,9 @@ def main():
                 errors.append("Could not verify the AI chat endpoint in both clients")
             elif android_match.group(1) != web_match.group(1):
                 errors.append("Website and Android use different AI chat endpoints")
+
+            if "private String mathAnswer(String text)" not in android_source or "function mathAnswer(text)" not in source:
+                errors.append("Calculator support is missing from one or both clients")
         else:
             errors.append("Android MainActivity.java is missing")
 
