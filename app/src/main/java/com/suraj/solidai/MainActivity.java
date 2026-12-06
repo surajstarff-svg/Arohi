@@ -73,7 +73,9 @@ private boolean waitingForAI = false;
         prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
         tts = new TextToSpeech(this, this);
         buildScreen();
-        addLine("Arohi AI", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
+        if (chat.length() == 0) {
+            addLine("Arohi AI", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
+        }
     }
 
     private int dp(int n) {
