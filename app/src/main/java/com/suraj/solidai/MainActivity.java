@@ -89,12 +89,12 @@ private boolean waitingForAI = false;
         root.setPadding(dp(14), dp(16), dp(14), dp(12));
         root.setBackgroundColor(Color.rgb(8, 11, 20));
 
-        TextView title = label("SOLID AI", 28, Color.rgb(0, 217, 255));
+        TextView title = label("AROHІ AI", 28, Color.rgb(0, 217, 255));
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         root.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
 
-        TextView subtitle = label("आपका हिंदी वॉइस असिस्टेंट", 14, Color.LTGRAY);
+        TextView subtitle = label("आपकी हिंदी AI मैनेजर", 14, Color.LTGRAY);
         subtitle.setGravity(Gravity.CENTER);
         root.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(24)));
 
@@ -176,12 +176,12 @@ private boolean waitingForAI = false;
         if (recognizer != null) recognizer.destroy();
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
-            @Override public void onReadyForSpeech(Bundle p) { addLine("Solid AI", "सुन रहा हूँ..."); }
+            @Override public void onReadyForSpeech(Bundle p) { addLine("Arohi AI", "सुन रही हूँ..."); }
             @Override public void onBeginningOfSpeech() {}
             @Override public void onRmsChanged(float r) {}
             @Override public void onBufferReceived(byte[] b) {}
             @Override public void onEndOfSpeech() {}
-            @Override public void onError(int e) { addLine("Solid AI", "आवाज़ समझ नहीं आई। फिर से कोशिश करें।"); }
+            @Override public void onError(int e) { addLine("Arohi AI", "आवाज़ समझ नहीं आई। फिर से कोशिश करें।"); }
             @Override public void onResults(Bundle b) {
                 ArrayList<String> results = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (results != null && !results.isEmpty()) handleCommand(results.get(0));
@@ -309,7 +309,7 @@ private void askAI(String question) {
     }
 
     waitingForAI = true;
-    addLine("Solid AI", "सोच रहा हूँ...");
+    addLine("Arohi AI", "आपका जवाब तैयार कर रही हूँ...");
 
     networkExecutor.execute(() -> {
         String answer;
