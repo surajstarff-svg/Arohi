@@ -303,7 +303,7 @@ private boolean waitingForAI = false;
 
     private String mathAnswer(String text) {
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
-                "(-?\\\\d+(?:\\\\.\\\\d+)?)\\\\s*(जमा|प्लस|plus|\\\\+|घटा|माइनस|minus|गुणा|multiply|x|\\\\*|भाग|divide|/)\\\\s*(-?\\\\d+(?:\\\\.\\\\d+)?)",
+                "(-?\\d+(?:\\.\\d+)?)\\s*(जमा|प्लस|plus|\\+|घटा|माइनस|minus|गुणा|multiply|x|\\*|भाग|divide|/)\\s*(-?\\d+(?:\\.\\d+)?)",
                 java.util.regex.Pattern.CASE_INSENSITIVE
         ).matcher(text);
 
@@ -314,9 +314,9 @@ private boolean waitingForAI = false;
         String operator = matcher.group(2).toLowerCase(Locale.ROOT);
         double answer;
 
-        if (operator.matches("जमा|प्लस|plus|\\\\+")) answer = a + b;
+        if (operator.matches("जमा|प्लस|plus|\\+")) answer = a + b;
         else if (operator.matches("घटा|माइनस|minus")) answer = a - b;
-        else if (operator.matches("गुणा|multiply|x|\\\\*")) answer = a * b;
+        else if (operator.matches("गुणा|multiply|x|\\*")) answer = a * b;
         else {
             if (b == 0) return "शून्य से भाग नहीं दिया जा सकता।";
             answer = a / b;
