@@ -136,6 +136,16 @@ try{
  console.warn("Settings load error:",e);
 }
 
+// Migrate older settings: remove any API key previously saved in localStorage.
+try{
+ localStorage.setItem("solid_ai_settings",JSON.stringify({
+  name:settings.name,
+  voice:settings.voice
+ }));
+}catch(e){
+ console.warn("Could not migrate browser settings:",e);
+}
+
 function fillSettings(){
  $("s_name").value = settings.name || "";
  $("s_el").value = settings.el || "";
