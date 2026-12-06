@@ -693,6 +693,7 @@ private String sendToAI(String question) throws Exception {
     }
 
     @Override protected void onDestroy() {
+        if (timerRunnable != null) mainHandler.removeCallbacks(timerRunnable);
         if (recognizer != null) recognizer.destroy();
         if (tts != null) tts.shutdown();
         networkExecutor.shutdownNow();
