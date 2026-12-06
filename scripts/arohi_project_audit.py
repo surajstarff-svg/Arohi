@@ -54,7 +54,7 @@ def main():
         missing = sorted(required_ids - parser.ids)
         if missing:
             errors.append("Required UI elements missing: " + ", ".join(missing))
-        if "<!DOCTYPE html>" not in source[:100].upper():
+        if "<!DOCTYPE HTML>" not in source[:100].upper():
             warnings.append("DOCTYPE declaration was not found near the start of index.html")
 
         for index, js in enumerate(parser.inline_scripts, start=1):
