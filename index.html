@@ -19,6 +19,11 @@ h1{font-size:clamp(28px,5vw,40px);letter-spacing:.12em;margin:0;background:linea
 @keyframes pulse{50%{transform:scale(1.09);box-shadow:0 0 55px #5484ff,0 0 100px #8057ee88}}
 #status{font-size:15px;min-height:24px;color:var(--accent);font-weight:650}
 #heard{width:100%;max-width:600px;min-height:92px;padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--panel2);color:var(--text);overflow-wrap:anywhere;line-height:1.7;text-align:left;box-shadow:inset 0 1px #ffffff0c}
+#history{width:100%;max-width:600px;max-height:230px;overflow:auto;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);text-align:left;font-size:13px;line-height:1.65}
+.history-line{padding:7px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.history-line:last-child{border-bottom:0}
+.history-user{color:var(--accent)}
+.history-ai{color:var(--text)}
 button{border:1px solid transparent;border-radius:13px;padding:13px 20px;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(110deg,#4c72e8,#8254d6);color:white;box-shadow:0 8px 24px #4569d833;transition:transform .16s,filter .16s}
 button:hover{filter:brightness(1.08);transform:translateY(-1px)}
 button:disabled{opacity:.55;cursor:not-allowed}
@@ -53,6 +58,7 @@ button:active{transform:scale(.97)}
 <div id="status">नमस्ते! अरोही शुरू करने के लिए बटन दबाएँ।</div>
 
 <div id="heard">मैं आपकी आवाज़ सुनने और सवालों के जवाब देने के लिए तैयार हूँ।</div>
+<div id="history" aria-live="polite" aria-label="चैट इतिहास"></div>
  
 <div id="videoBox" style="display:none;width:100%;max-width:440px;padding:15px;background:#17213e;border:1px solid #527eff;border-radius:14px;color:white;text-align:left;">
   <h3>🎬 आपके लिए वीडियो सुझाव</h3>
@@ -73,7 +79,7 @@ button:active{transform:scale(.97)}
  <button id="send">भेजें</button>
 </div>
 
-<div class="buttons"><button id="gear">⚙ सेटिंग खोलें</button><button id="theme" type="button">☀️ Light Mode</button></div>
+<div class="buttons"><button id="gear">⚙ सेटिंग खोलें</button><button id="theme" type="button">☀️ Light Mode</button><button id="clearHistory" type="button">🧹 चैट साफ करें</button></div>
 
 <div id="set">
  <h3>⚙ Arohi AI Settings</h3>
@@ -86,8 +92,9 @@ button:active{transform:scale(.97)}
  Cloudflare सुरक्षित AI कनेक्शन सक्रिय है।
 </div>
 
- <label>ElevenLabs API Key (वैकल्पिक)</label>
- <input id="s_el" type="password" placeholder="वैकल्पिक">
+ <label>ElevenLabs API Key (केवल इस टैब के लिए, वैकल्पिक)</label>
+ <input id="s_el" type="password" autocomplete="off" placeholder="इस टैब में अस्थायी API Key">
+ <small>सुरक्षा: API Key डिवाइस/ब्राउज़र स्टोरेज में सेव नहीं होगी। यह ब्राउज़र से सीधे ElevenLabs को भेजी जाती है; केवल ऐसी कुंजी इस्तेमाल करें जिसे उजागर होने पर बदला जा सके। सुरक्षित सर्वर प्रॉक्सी उपलब्ध होने तक इसे खाली छोड़ना बेहतर है।</small>
 
  <label>ElevenLabs Voice ID (वैकल्पिक)</label>
  <input id="s_voice" placeholder="Voice ID">
@@ -96,8 +103,7 @@ button:active{transform:scale(.97)}
  <button id="clear">सेटिंग साफ करें</button>
 
  <small>
- AI जवाब Cloudflare सुरक्षित सर्वर से मिलेंगे।
-ElevenLabs वैकल्पिक है।
+ AI जवाब Cloudflare सुरक्षित सर्वर से मिलेंगे। API Key सेव नहीं होती; टैब बंद या रीफ्रेश करने पर दोबारा डालनी होगी।
  </small>
 </div>
 
@@ -122,11 +128,22 @@ try{
  const saved = JSON.parse(localStorage.getItem("solid_ai_settings") || "{}");
  settings = {
   name: saved.name || "",
-  el: saved.el || "",
+  // API keys are session-only and are never restored from browser storage.
+  el: "",
   voice: saved.voice || ""
  };
 }catch(e){
  console.warn("Settings load error:",e);
+}
+
+// Migrate older settings: remove any API key previously saved in localStorage.
+try{
+ localStorage.setItem("solid_ai_settings",JSON.stringify({
+  name:settings.name,
+  voice:settings.voice
+ }));
+}catch(e){
+ console.warn("Could not migrate browser settings:",e);
 }
 
 function fillSettings(){
@@ -143,6 +160,8 @@ function status(message){
 
 function display(message){
  $("heard").textContent = message;
+ if(message.startsWith("आपने कहा: ")) appendHistory("user",message.slice("आपने कहा: ".length));
+ else if(message.startsWith("अरोही: ")) appendHistory("model",message.slice("अरोही: ".length));
 }
 
 const themeButton = $("theme");
@@ -153,6 +172,15 @@ function applyTheme(mode){
 }
 applyTheme(localStorage.getItem("arohi_theme") || "dark");
 themeButton.onclick = ()=>applyTheme(document.documentElement.classList.contains("light") ? "dark" : "light");
+
+$("clearHistory").onclick = ()=>{
+ if(!confirm("क्या इस डिवाइस में सेव चैट इतिहास साफ करना है?"))return;
+ transcript = [];
+ history = [];
+ try{localStorage.removeItem("arohi_chat_history");localStorage.removeItem("arohi_ai_history");}catch(e){}
+ renderHistory();
+ display("चैट इतिहास साफ कर दिया गया है।");
+};
 
 $("gear").onclick = ()=>{
  const panel = $("set");
@@ -168,9 +196,15 @@ $("save").onclick = ()=>{
  };
 
  try{
-  localStorage.setItem("solid_ai_settings",JSON.stringify(settings));
+  // Keep only non-secret preferences in localStorage.
+  localStorage.setItem("solid_ai_settings",JSON.stringify({
+   name:settings.name,
+   voice:settings.voice
+  }));
   $("set").style.display = "none";
-  status("सेटिंग सेव हो गई हैं।");
+  status(settings.el
+   ? "सेटिंग सेव। API Key केवल इस टैब में रहेगी।"
+   : "सेटिंग सेव हो गई हैं।");
  }catch(e){
   status("सेटिंग सेव नहीं हो पाईं। ब्राउज़र स्टोरेज जाँचें।");
  }
@@ -196,6 +230,35 @@ let busy = false;
 let recognition = null;
 let pendingQuestion = null;
 let history = [];
+let transcript = [];
+try{
+ const savedAiHistory = JSON.parse(localStorage.getItem("arohi_ai_history") || "[]");
+ if(Array.isArray(savedAiHistory)) history = savedAiHistory.filter(x => x && (x.role === "user" || x.role === "model") && typeof x.text === "string").slice(-20);
+}catch(e){}
+try{
+ const savedTranscript = JSON.parse(localStorage.getItem("arohi_chat_history") || "[]");
+ if(Array.isArray(savedTranscript)) transcript = savedTranscript.filter(x => x && (x.role === "user" || x.role === "model") && typeof x.text === "string").slice(-40);
+}catch(e){}
+
+function renderHistory(){
+ const panel = $("history");
+ panel.replaceChildren();
+ transcript.forEach(item=>{
+  const line = document.createElement("div");
+  line.className = "history-line " + (item.role === "user" ? "history-user" : "history-ai");
+  line.textContent = (item.role === "user" ? "आप: " : "अरोही: ") + item.text;
+  panel.appendChild(line);
+ });
+ panel.scrollTop = panel.scrollHeight;
+}
+
+function appendHistory(role,text){
+ transcript.push({role,text:String(text)});
+ if(transcript.length > 40) transcript = transcript.slice(-40);
+ try{localStorage.setItem("arohi_chat_history",JSON.stringify(transcript));}catch(e){}
+ renderHistory();
+}
+renderHistory();
 let lastError = "";
 let timerId = null;
 let activeAudio = null;
@@ -743,6 +806,7 @@ async function askGemini(question) {
     if (history.length > 20) {
       history = history.slice(-20);
     }
+    try{localStorage.setItem("arohi_ai_history",JSON.stringify(history));}catch(e){}
 
     return reply;
   } catch (error) {

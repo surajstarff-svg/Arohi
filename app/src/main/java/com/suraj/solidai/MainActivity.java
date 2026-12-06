@@ -73,7 +73,9 @@ private boolean waitingForAI = false;
         prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
         tts = new TextToSpeech(this, this);
         buildScreen();
-        addLine("Arohi AI", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
+        if (chat.length() == 0) {
+            addLine("Arohi AI", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
+        }
     }
 
     private int dp(int n) {
@@ -299,6 +301,30 @@ private boolean waitingForAI = false;
         speak(clean);
     }
 
+    private String mathAnswer(String text) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+                "(-?\\d+(?:\\.\\d+)?)\\s*(जमा|प्लस|plus|\\+|घटा|माइनस|minus|गुणा|multiply|x|\\*|भाग|divide|/)\\s*(-?\\d+(?:\\.\\d+)?)",
+                java.util.regex.Pattern.CASE_INSENSITIVE
+        ).matcher(text);
+
+        if (!matcher.find()) return null;
+
+        double a = Double.parseDouble(matcher.group(1));
+        double b = Double.parseDouble(matcher.group(3));
+        String operator = matcher.group(2).toLowerCase(Locale.ROOT);
+        double answer;
+
+        if (operator.matches("जमा|प्लस|plus|\\+")) answer = a + b;
+        else if (operator.matches("घटा|माइनस|minus")) answer = a - b;
+        else if (operator.matches("गुणा|multiply|x|\\*")) answer = a * b;
+        else {
+            if (b == 0) return "शून्य से भाग नहीं दिया जा सकता।";
+            answer = a / b;
+        }
+
+        return "जवाब है " + new java.text.DecimalFormat("0.##########").format(answer);
+    }
+
     private void handleCommand(String raw) {
         String q = raw.toLowerCase(Locale.ROOT).trim();
         addLine("आप", raw);
@@ -346,6 +372,11 @@ private boolean waitingForAI = false;
         }
         if (q.contains("तारीख") || q.contains("आज कौन सा दिन")) {
             reply("आज " + new SimpleDateFormat("EEEE, d MMMM yyyy", new Locale("hi","IN")).format(new Date()) + " है।");
+            return;
+        }
+        String calculation = mathAnswer(q);
+        if (calculation != null) {
+            reply(calculation);
             return;
         }
         if (q.contains("यूट्यूब")) {
