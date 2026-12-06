@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
@@ -50,6 +51,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private TextToSpeech tts;
     private SharedPreferences prefs;
     private boolean ttsReady = false;
+    private boolean lightTheme = false;
+    private LinearLayout rootLayout;
+    private LinearLayout chatCard;
+    private Button themeButton;
     private static final String AI_API_URL =
         "https://solid-ai-api.surajstarff.workers.dev/api/chat";
 
@@ -83,39 +88,110 @@ private boolean waitingForAI = false;
         return v;
     }
 
+    private GradientDrawable rounded(int color, int strokeColor) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(20));
+        d.setStroke(dp(1), strokeColor);
+        return d;
+    }
+
+    private void styleButton(Button button, boolean primary) {
+        button.setAllCaps(false);
+        button.setTextSize(14);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setTextColor(Color.WHITE);
+        button.setBackground(rounded(primary ? Color.rgb(75, 105, 225) : Color.rgb(35, 48, 83),
+                primary ? Color.rgb(135, 160, 255) : Color.rgb(75, 94, 145)));
+        button.setPadding(dp(10), dp(5), dp(10), dp(5));
+    }
+
+    private void applyTheme() {
+        if (rootLayout == null) return;
+        if (lightTheme) {
+            rootLayout.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{Color.rgb(239,244,255), Color.rgb(220,229,255), Color.rgb(242,232,255)}));
+            if (chat != null) chat.setTextColor(Color.rgb(28,38,68));
+            if (input != null) {
+                input.setTextColor(Color.rgb(28,38,68));
+                input.setHintTextColor(Color.rgb(110,120,150));
+            }
+            if (chatCard != null) chatCard.setBackground(rounded(Color.rgb(255,255,255), Color.rgb(205,216,245)));
+            if (themeButton != null) themeButton.setText("🌙 Dark");
+        } else {
+            rootLayout.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{Color.rgb(7,11,25), Color.rgb(17,27,58), Color.rgb(37,22,67)}));
+            if (chat != null) chat.setTextColor(Color.WHITE);
+            if (input != null) {
+                input.setTextColor(Color.WHITE);
+                input.setHintTextColor(Color.GRAY);
+            }
+            if (chatCard != null) chatCard.setBackground(rounded(Color.rgb(18,27,52), Color.rgb(55,73,125)));
+            if (themeButton != null) themeButton.setText("☀️ Light");
+        }
+    }
+
     private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(16), dp(14), dp(12));
-        root.setBackgroundColor(Color.rgb(8, 11, 20));
+        lightTheme = prefs.getBoolean("light_theme", false);
+        rootLayout = new LinearLayout(this);
+        rootLayout.setOrientation(LinearLayout.VERTICAL);
+        rootLayout.setPadding(dp(18), dp(18), dp(18), dp(14));
 
-        TextView title = label("AROHI AI", 28, Color.rgb(0, 217, 255));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView title = label("AROHI AI", 26, Color.rgb(117, 157, 255));
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
+        title.setLetterSpacing(0.08f);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1));
 
-        TextView subtitle = label("आपकी हिंदी AI मैनेजर", 14, Color.LTGRAY);
+        themeButton = new Button(this);
+        themeButton.setText("☀️ Light");
+        styleButton(themeButton, false);
+        themeButton.setOnClickListener(v -> {
+            lightTheme = !lightTheme;
+            prefs.edit().putBoolean("light_theme", lightTheme).apply();
+            applyTheme();
+        });
+        header.addView(themeButton, new LinearLayout.LayoutParams(dp(112), dp(42)));
+        rootLayout.addView(header);
+
+        TextView subtitle = label("आपकी हिंदी AI मैनेजर  •  OWNER / CEO CONTROL", 11, Color.rgb(160,177,220));
         subtitle.setGravity(Gravity.CENTER);
-        root.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(24)));
+        subtitle.setPadding(0, 0, 0, dp(12));
+        rootLayout.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(32)));
+
+        chatCard = new LinearLayout(this);
+        chatCard.setOrientation(LinearLayout.VERTICAL);
+        chatCard.setPadding(dp(6), dp(6), dp(6), dp(6));
+        chatCard.setBackground(rounded(Color.rgb(18,27,52), Color.rgb(55,73,125)));
 
         ScrollView scroll = new ScrollView(this);
-        chat = label("", 16, Color.WHITE);
-        chat.setPadding(dp(12), dp(12), dp(12), dp(12));
+        chat = label("", 15, Color.WHITE);
+        chat.setPadding(dp(14), dp(14), dp(14), dp(14));
         scroll.addView(chat);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
-        sp.setMargins(0, dp(8), 0, dp(8));
-        root.addView(scroll, sp);
+        chatCard.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams chatParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        chatParams.setMargins(0, dp(4), 0, dp(12));
+        rootLayout.addView(chatCard, chatParams);
 
         input = new EditText(this);
         input.setSingleLine(true);
-        input.setHint("यहाँ हिंदी में लिखें...");
+        input.setTextSize(15);
+        input.setHint("  यहाँ हिंदी में अपना सवाल लिखें...");
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(Color.GRAY);
-        input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0,217,255)));
-        root.addView(input, new LinearLayout.LayoutParams(-1, dp(44)));
+        input.setPadding(dp(14), 0, dp(14), 0);
+        input.setBackground(rounded(Color.rgb(19,28,53), Color.rgb(66,88,151)));
+        rootLayout.addView(input, new LinearLayout.LayoutParams(-1, dp(52)));
 
         Button send = new Button(this);
-        send.setText("भेजें");
+        send.setText("➤  संदेश भेजें");
+        styleButton(send, true);
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(-1, dp(48));
+        sendParams.setMargins(0, dp(8), 0, dp(8));
+        rootLayout.addView(send, sendParams);
         send.setOnClickListener(v -> {
             String q = input.getText().toString().trim();
             if (!q.isEmpty()) {
@@ -123,29 +199,39 @@ private boolean waitingForAI = false;
                 handleCommand(q);
             }
         });
-        root.addView(send, new LinearLayout.LayoutParams(-1, dp(48)));
 
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        controls.setGravity(Gravity.CENTER);
         Button company = new Button(this);
-        company.setText("👑 कंपनी कंट्रोल • Owner / CEO");
+        company.setText("👑 कंपनी");
+        styleButton(company, false);
         company.setOnClickListener(v -> showCompanyControl());
-        root.addView(company, new LinearLayout.LayoutParams(-1, dp(46)));
+        controls.addView(company, new LinearLayout.LayoutParams(0, dp(46), 1));
 
         Button memory = new Button(this);
-        memory.setText(prefs.getBoolean("memory_enabled", false)
-                ? "🧠 मेमोरी: अनुमति चालू" : "🧠 मेमोरी: अनुमति बंद");
+        memory.setText(prefs.getBoolean("memory_enabled", false) ? "🧠 मेमोरी ON" : "🧠 मेमोरी OFF");
+        styleButton(memory, false);
+        LinearLayout.LayoutParams memoryParams = new LinearLayout.LayoutParams(0, dp(46), 1);
+        memoryParams.setMargins(dp(8), 0, 0, 0);
+        controls.addView(memory, memoryParams);
         memory.setOnClickListener(v -> toggleMemory(memory));
-        root.addView(memory, new LinearLayout.LayoutParams(-1, dp(44)));
+        rootLayout.addView(controls);
 
         Button mic = new Button(this);
-        mic.setText("🎙 बोलने के लिए दबाएँ");
+        mic.setText("🎙  हिंदी में बोलें");
+        styleButton(mic, true);
+        LinearLayout.LayoutParams micParams = new LinearLayout.LayoutParams(-1, dp(50));
+        micParams.setMargins(0, dp(8), 0, dp(4));
+        rootLayout.addView(mic, micParams);
         mic.setOnClickListener(v -> startListening());
-        root.addView(mic, new LinearLayout.LayoutParams(-1, dp(48)));
 
-        TextView note = label("Arohi: आपकी मैनेजर • आप: Owner / CEO • मेमोरी केवल आपकी अनुमति से", 10, Color.GRAY);
+        TextView note = label("Arohi: आपकी मैनेजर  •  आप: Owner / CEO", 10, Color.GRAY);
         note.setGravity(Gravity.CENTER);
-        root.addView(note, new LinearLayout.LayoutParams(-1, dp(24)));
+        rootLayout.addView(note, new LinearLayout.LayoutParams(-1, dp(22)));
 
-        setContentView(root);
+        setContentView(rootLayout);
+        applyTheme();
     }
 
     @Override public void onInit(int status) {
