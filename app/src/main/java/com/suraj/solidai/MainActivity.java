@@ -89,7 +89,7 @@ private boolean waitingForAI = false;
         root.setPadding(dp(14), dp(16), dp(14), dp(12));
         root.setBackgroundColor(Color.rgb(8, 11, 20));
 
-        TextView title = label("AROHІ AI", 28, Color.rgb(0, 217, 255));
+        TextView title = label("AROHI AI", 28, Color.rgb(0, 217, 255));
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         root.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
