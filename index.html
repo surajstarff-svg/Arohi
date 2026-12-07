@@ -953,18 +953,34 @@ function onText(text){
  handleCommand(clean);
 }
 
-$("send").onclick = ()=>{
+async function sendTypedMessage(){
  const question = $("typed").value.trim();
- if(!question)return;
-
- if(!started){
-  status("पहले AI शुरू करें।");
-  return;
- }
+ if(!question || busy)return;
 
  $("typed").value = "";
- onText(question);
-};
+ display("आपने कहा: " + question);
+ busy = true;
+ $("send").disabled = true;
+ status("🧠 अरोही जवाब तैयार कर रही है...");
+
+ try{
+  const answer = await askGemini(question);
+  display("अरोही: " + answer);
+  status("जवाब तैयार है।");
+ }catch(error){
+  console.error("Typed chat failed:",error);
+  display("अरोही: माफ़ कीजिए, संदेश भेजने में समस्या हुई। कृपया दोबारा कोशिश करें।");
+  status("संदेश नहीं भेजा जा सका।");
+ }finally{
+  busy = false;
+  $("send").disabled = false;
+  if(started && !speaking && !listening){
+   setTimeout(listen,500);
+  }
+ }
+}
+
+$("send").onclick = sendTypedMessage;
 
 $("typed").addEventListener("focus",()=>{
  setTimeout(()=> $("typed").scrollIntoView({block:"nearest",behavior:"smooth"}),80);
