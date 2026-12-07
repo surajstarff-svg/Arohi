@@ -524,7 +524,7 @@ private String sendToAI(String question) throws Exception {
 
         connection.setRequestMethod("POST");
         connection.setConnectTimeout(20000);
-        connection.setReadTimeout(30000);
+        connection.setReadTimeout(40000);
         connection.setDoOutput(true);
 
         connection.setRequestProperty(
