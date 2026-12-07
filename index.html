@@ -838,8 +838,11 @@ async function askGemini(question) {
 
     return reply;
   } catch (error) {
-    console.error(error);
-    return "माफ़ कीजिए, अभी आरोही AI सर्वर से कनेक्ट नहीं हो पा रही है। कृपया थोड़ी देर बाद कोशिश करें।";
+    console.error("Arohi chat request failed:", error);
+    const reason = error && typeof error.message === "string" && error.message.trim()
+      ? error.message.trim()
+      : "सर्वर से जवाब नहीं मिला।";
+    return "माफ़ कीजिए, अभी AI जवाब नहीं दे पाई। कारण: " + reason + " कृपया थोड़ी देर बाद फिर कोशिश करें।";
   }
 }
 
