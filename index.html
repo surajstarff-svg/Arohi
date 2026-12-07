@@ -25,7 +25,7 @@ h1{font-size:clamp(28px,5vw,40px);letter-spacing:.12em;margin:0;background:linea
 .history-user{color:var(--accent)}
 .history-ai{color:var(--text)}
 button{border:1px solid transparent;border-radius:13px;padding:13px 20px;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(110deg,#4c72e8,#8254d6);color:white;box-shadow:0 8px 24px #4569d833;transition:transform .16s,filter .16s}
-button:hover{filter:brightness(1.08);transform:translateY(-1px)}
+button:hover{filter:brightness(1.08);transform:translateY(-1px)}\n.top-actions{display:flex;align-items:center;justify-content:center;gap:10px}.top-actions #accountLink{display:inline-block;padding:11px 15px;border:1px solid var(--line);border-radius:13px;background:var(--panel2);color:var(--text);font-weight:700;text-decoration:none;font-size:14px}
 button:disabled{opacity:.55;cursor:not-allowed}
 button:active{transform:scale(.97)}
 .buttons{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:600px}
@@ -101,7 +101,7 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
 <h1>AROHI AI</h1>
 <div id="subtitle">आपकी हिंदी AI मैनेजर</div>
 
-<button id="gear" aria-label="सेटिंग्स खोलें" title="सेटिंग्स">⚙</button>
+<div class="top-actions"><button id="gear" aria-label="सेटिंग्स खोलें" title="सेटिंग्स">⚙</button><a id="accountLink" href="./account.html">👤 अकाउंट</a></div>
 <div id="orb" aria-label="Arohi Global A Orb"><span class="global-mark">A</span><span class="global-orbit"></span><span class="global-star">✦</span></div>
 <section id="dashboard" aria-label="Arohi Dashboard">
  <div class="dash-tile"><span class="dash-icon">♟</span><span><strong>टीम प्रबंधन</strong><small>मैनेजर और कर्मचारी</small></span></div>
