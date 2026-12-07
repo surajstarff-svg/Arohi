@@ -170,6 +170,17 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
  </small>
 </div>
 
+<section id="visionPanel" aria-label="Vision and Control" style="width:min(92%,440px);margin:18px auto;padding:16px;border:1px solid #5268a8;border-radius:16px;background:#111a32;color:#eef2ff;text-align:left">
+ <h3 style="margin:0 0 8px">👁️ Vision &amp; Control — आपकी अनुमति से</h3>
+ <p style="font-size:13px;color:#b9c8e8">कैमरा और स्क्रीन शेयरिंग डिफ़ॉल्ट रूप से बंद हैं। शुरू करने पर ब्राउज़र की अनुमति माँगी जाएगी। वीडियो इसी डिवाइस पर preview होगा; अभी कोई तस्वीर सर्वर पर नहीं भेजी जाती।</p>
+ <video id="visionPreview" autoplay muted playsinline style="display:none;width:100%;max-height:260px;background:#050914;border-radius:10px"></video>
+ <div id="visionStatus" role="status" style="font-size:13px;margin:10px 0">Vision बंद है।</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap">
+  <button id="visionCamera" type="button">📷 कैमरा शुरू करें</button>
+  <button id="visionScreen" type="button">🖥️ स्क्रीन साझा करें</button>
+  <button id="visionStop" type="button" disabled>■ सब बंद करें</button>
+ </div>
+</section>
 <div class="footer">AROHI AI • आपकी हिंदी AI मैनेजर</div>
 
 <script>
@@ -1242,6 +1253,46 @@ document.addEventListener("visibilitychange",()=>{
   setTimeout(listen,500);
  }
 });
+
+// =====================================
+// CONSENT-FIRST VISION (LOCAL PREVIEW ONLY)
+// =====================================
+let visionStream = null;
+const visionVideo = $("visionPreview");
+const visionStatus = $("visionStatus");
+function stopVision(){
+ if(visionStream){ visionStream.getTracks().forEach(track=>track.stop()); visionStream=null; }
+ if(visionVideo){ visionVideo.pause(); visionVideo.srcObject=null; visionVideo.style.display="none"; }
+ if(visionStatus) visionStatus.textContent="Vision बंद है। कोई मीडिया अपलोड या सेव नहीं किया गया।";
+ if($("visionStop")) $("visionStop").disabled=true;
+}
+async function startVision(kind){
+ stopVision();
+ try{
+  if(!navigator.mediaDevices) throw new Error("यह ब्राउज़र मीडिया अनुमति सपोर्ट नहीं करता।");
+  if(kind==="camera"){
+   if(!navigator.mediaDevices.getUserMedia) throw new Error("कैमरा API उपलब्ध नहीं है।");
+   visionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+  }else{
+   if(!navigator.mediaDevices.getDisplayMedia) throw new Error("स्क्रीन शेयरिंग इस ब्राउज़र में उपलब्ध नहीं है।");
+   visionStream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+  }
+  visionVideo.srcObject=visionStream;
+  visionVideo.style.display="block";
+  visionStatus.textContent=(kind==="camera"?"कैमरा":"स्क्रीन")+" सक्रिय है — केवल स्थानीय preview। रोकने के लिए नीचे बटन दबाएँ।";
+  $("visionStop").disabled=false;
+  visionStream.getVideoTracks().forEach(track=>track.addEventListener("ended",stopVision,{once:true}));
+  await visionVideo.play();
+ }catch(error){
+  stopVision();
+  visionStatus.textContent="शुरू नहीं हुआ: "+(error && error.message ? error.message : "अनुमति नहीं मिली।");
+ }
+}
+$("visionCamera").addEventListener("click",()=>startVision("camera"));
+$("visionScreen").addEventListener("click",()=>startVision("screen"));
+$("visionStop").addEventListener("click",stopVision);
+window.addEventListener("pagehide",stopVision);
+document.addEventListener("visibilitychange",()=>{if(document.hidden) stopVision();});
 
 // =====================================
 // 17. INITIAL STATUS
