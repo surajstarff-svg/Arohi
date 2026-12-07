@@ -175,11 +175,7 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
  <p style="font-size:13px;color:#b9c8e8">कैमरा और स्क्रीन शेयरिंग डिफ़ॉल्ट रूप से बंद हैं। शुरू करने पर ब्राउज़र की अनुमति माँगी जाएगी। वीडियो इसी डिवाइस पर preview होगा; अभी कोई तस्वीर सर्वर पर नहीं भेजी जाती।</p>
  <video id="visionPreview" autoplay muted playsinline style="display:none;width:100%;max-height:260px;background:#050914;border-radius:10px"></video>
  <div id="visionStatus" role="status" style="font-size:13px;margin:10px 0">Vision बंद है।</div>
- <div style="display:flex;gap:8px;flex-wrap:wrap">
-  <button id="visionCamera" type="button">📷 कैमरा शुरू करें</button>
-  <button id="visionScreen" type="button">🖥️ स्क्रीन साझा करें</button>
-  <button id="visionStop" type="button" disabled>■ सब बंद करें</button>
- </div>
+ <p style="font-size:12px;color:#9fb5e8">कैमरा/स्क्रीन केवल आपकी आवाज़ में स्पष्ट अनुमति के बाद अनुरोध किए जाएँगे। सक्रिय होने पर यह संकेत और स्थानीय preview दिखेगा।</p>
 </section>
 <div class="footer">AROHI AI • आपकी हिंदी AI मैनेजर</div>
 
@@ -1104,7 +1100,46 @@ async function handleCommand(question){
  const commandVersion = speechVersion;
 
  if(/^(बंद करो|रुक जाओ|स्टॉप|stop|अरोही बंद हो जाओ)$/i.test(q)){
+  stopVision();
   stopApp();
+  return;
+ }
+
+ if(/(कैमरा|स्क्रीन|विज़न|विजन).*(बंद|रोक)|सब बंद करो/i.test(q)){
+  pendingVisionKind = null;
+  stopVision();
+  await speak("जी, कैमरा और स्क्रीन शेयरिंग बंद कर दी है।");
+  return;
+ }
+
+ if(pendingVisionKind){
+  if(/^(हाँ|हां|जी हाँ|जी हां|अनुमति है|हाँ अनुमति है|करो|ठीक है)$/i.test(q)){
+   const kind = pendingVisionKind;
+   pendingVisionKind = null;
+   if(kind === "camera") await startVision("camera");
+   else {
+    visionStatus.textContent = "स्क्रीन शेयरिंग के लिए इस ब्राउज़र को वास्तविक बटन दबाने की क्रिया चाहिए। केवल आवाज़ से सिस्टम चयन-पॉपअप खोलना समर्थित नहीं है।";
+    await speak("आपकी अनुमति मिल गई, लेकिन इस ब्राउज़र में सुरक्षा के कारण स्क्रीन शेयरिंग का सिस्टम पॉपअप आवाज़ से नहीं खुल सकता।");
+   }
+   return;
+  }
+  if(/^(नहीं|ना|मत करो|रद्द|कैंसल)$/i.test(q)){
+   pendingVisionKind = null;
+   await speak("ठीक है, अनुमति रद्द कर दी। कुछ भी चालू नहीं किया गया।");
+   return;
+  }
+  await speak("कृपया सिर्फ हाँ या नहीं बोलें।");
+  return;
+ }
+
+ if(/(कैमरा|camera).*(देखो|चालू|खोलो|शुरू)|मेरी तस्वीर देखो/i.test(q)){
+  pendingVisionKind = "camera";
+  await speak("क्या आप मुझे कैमरा चालू करके देखने की अनुमति देते हैं? हाँ या नहीं बोलिए।");
+  return;
+ }
+ if(/(स्क्रीन|screen).*(देखो|पढ़ो|चालू|शेयर)|मेरी स्क्रीन/i.test(q)){
+  pendingVisionKind = "screen";
+  await speak("क्या आप मुझे आपकी स्क्रीन देखने की अनुमति देते हैं? हाँ या नहीं बोलिए।");
   return;
  }
 
@@ -1258,13 +1293,13 @@ document.addEventListener("visibilitychange",()=>{
 // CONSENT-FIRST VISION (LOCAL PREVIEW ONLY)
 // =====================================
 let visionStream = null;
+let pendingVisionKind = null;
 const visionVideo = $("visionPreview");
 const visionStatus = $("visionStatus");
 function stopVision(){
  if(visionStream){ visionStream.getTracks().forEach(track=>track.stop()); visionStream=null; }
  if(visionVideo){ visionVideo.pause(); visionVideo.srcObject=null; visionVideo.style.display="none"; }
  if(visionStatus) visionStatus.textContent="Vision बंद है। कोई मीडिया अपलोड या सेव नहीं किया गया।";
- if($("visionStop")) $("visionStop").disabled=true;
 }
 async function startVision(kind){
  stopVision();
@@ -1279,20 +1314,17 @@ async function startVision(kind){
   }
   visionVideo.srcObject=visionStream;
   visionVideo.style.display="block";
-  visionStatus.textContent=(kind==="camera"?"कैमरा":"स्क्रीन")+" सक्रिय है — केवल स्थानीय preview। रोकने के लिए नीचे बटन दबाएँ।";
-  $("visionStop").disabled=false;
+  visionStatus.textContent=(kind==="camera"?"कैमरा":"स्क्रीन")+" सक्रिय है — केवल स्थानीय preview। बंद करने के लिए बोलें: “आरोही, कैमरा बंद करो”।";
   visionStream.getVideoTracks().forEach(track=>track.addEventListener("ended",stopVision,{once:true}));
   await visionVideo.play();
+  await speak(kind==="camera"?"कैमरा चालू है। मैं केवल इस डिवाइस पर preview देख रही हूँ।":"स्क्रीन शेयरिंग चालू है।");
  }catch(error){
   stopVision();
   visionStatus.textContent="शुरू नहीं हुआ: "+(error && error.message ? error.message : "अनुमति नहीं मिली।");
+  await speak("कैमरा शुरू नहीं हो पाया। कृपया ब्राउज़र की अनुमति जाँचें।");
  }
 }
-$("visionCamera").addEventListener("click",()=>startVision("camera"));
-$("visionScreen").addEventListener("click",()=>startVision("screen"));
-$("visionStop").addEventListener("click",stopVision);
 window.addEventListener("pagehide",stopVision);
-document.addEventListener("visibilitychange",()=>{if(document.hidden) stopVision();});
 
 // =====================================
 // 17. INITIAL STATUS
