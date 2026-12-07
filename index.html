@@ -33,6 +33,7 @@ button:active{transform:scale(.97)}
 #stop{background:#9e3349}
 #set{display:none;width:100%;max-width:600px;padding:22px;background:var(--panel);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:20px;text-align:left;box-shadow:var(--shadow)}
 #set h3{margin-top:0}
+.owner-tools{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}.owner-tools summary{cursor:pointer;font-weight:750;color:var(--accent);line-height:1.5}.owner-tools small{margin:10px 0;line-height:1.55}.owner-tools label{margin-top:14px}
 #set label{display:block;margin:14px 0 6px;font-size:13px;color:var(--muted)}
 #set input{width:100%;padding:13px;border-radius:11px;background:var(--input);border:1px solid var(--line);color:var(--text);font-size:15px}
 #set small{display:block;color:var(--muted);line-height:1.6;margin-top:12px}
@@ -137,6 +138,8 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
 <div id="set">
  <h3>⚙ Arohi AI Settings</h3>
 
+ <h4>व्यक्तिगत सेटअप (केवल इस ब्राउज़र में)</h4>
+ <small>हर उपयोगकर्ता का नाम और सामान्य सेटिंग उसी के अपने ब्राउज़र में अलग सेव होती है।</small>
  <label>आपका नाम</label>
  <input id="s_name" placeholder="अपना नाम">
 
@@ -145,13 +148,17 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
  Cloudflare सुरक्षित AI कनेक्शन सक्रिय है।
 </div>
 
- <label>🔐 सुरक्षित Owner Pairing</label>
- <input id="pair_code" type="password" autocomplete="off" placeholder="Owner pairing code">
- <button id="pair_device" type="button">इस वेबसाइट को Owner से जोड़ें</button>
- <small id="pair_status">Pairing code केवल Cloudflare पर सत्यापित होगा।</small>
- <button id="create_android_token" type="button">Android डिवाइस के लिए Token बनाएँ</button>
- <input id="android_token_output" type="password" readonly autocomplete="off" placeholder="Android Token — एक बार दिखेगा">
- <small id="android_token_status">Token केवल अपने Arohi ऐप में दर्ज करें। इसे किसी के साथ साझा न करें।</small>
+ <details class="owner-tools">
+  <summary>🔐 Owner-only: अपने निजी डिवाइस जोड़ें</summary>
+  <small>यह हिस्सा केवल Arohi Owner के लिए है। सामान्य उपयोगकर्ता इसे खाली छोड़ दें। Pairing/Token साझा करने से एक ही Owner खाते की साझा मेमोरी दूसरे डिवाइस तक पहुँच सकती है। किसी ग्राहक या दूसरे उपयोगकर्ता को अपना Owner Token न दें।</small>
+  <label>Owner Pairing Code (केवल पहली बार Owner सेटअप)</label>
+  <input id="pair_code" type="password" autocomplete="off" placeholder="Owner pairing code">
+  <button id="pair_device" type="button">इस ब्राउज़र को Owner खाते से जोड़ें</button>
+  <small id="pair_status">Pairing code सर्वर पर सत्यापित होगा और पहली pairing के लिए एक बार ही उपयोग किया जा सकता है।</small>
+  <button id="create_android_token" type="button">अपने दूसरे Android डिवाइस के लिए Token बनाएँ</button>
+  <input id="android_token_output" type="password" readonly autocomplete="off" placeholder="निजी Android Token — एक बार दिखेगा">
+  <small id="android_token_status">यह Token आपके Owner खाते की shared memory तक पहुँच देता है। इसे किसी अन्य व्यक्ति को न दें।</small>
+ </details>
 
  <label>ElevenLabs API Key (केवल इस टैब के लिए, वैकल्पिक)</label>
  <input id="s_el" type="password" autocomplete="off" placeholder="इस टैब में अस्थायी API Key">
