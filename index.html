@@ -310,6 +310,55 @@ $("gear").onclick = ()=>{
   panel.style.display === "block" ? "none" : "block";
 };
 
+// Dashboard workspace: local owner-controlled records on this device.
+const dashTiles = Array.from(document.querySelectorAll("#dashboard .dash-tile"));
+function readDashList(key){
+ try{const value=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(value)?value:[];}
+ catch(e){return [];}
+}
+function saveDashList(key,value){
+ try{localStorage.setItem(key,JSON.stringify(value));return true;}catch(e){status("इस डिवाइस में सेव नहीं हो पाया।");return false;}
+}
+function openDashModule(index){
+ if(index===0){
+  const team=readDashList("arohi_team");
+  const action=prompt("टीम प्रबंधन\\nमौजूदा सदस्य:\\n"+(team.length?team.map((x,i)=>(i+1)+". "+x).join("\\n"):"अभी कोई सदस्य नहीं")+
+   "\\n\\nनया कर्मचारी जोड़ने के लिए नाम — भूमिका लिखें:");
+  if(action&&action.trim()){team.push(action.trim());saveDashList("arohi_team",team);status("कर्मचारी प्रोफाइल इस डिवाइस पर सेव हुई।");}
+ }else if(index===1){
+  const tasks=readDashList("arohi_tasks");
+  const choice=prompt("कार्य केंद्र\\n"+(tasks.length?tasks.map((x,i)=>(i+1)+". ["+x.state+"] "+x.name).join("\\n"):"अभी कोई कार्य नहीं")+
+   "\\n\\nनया कार्य लिखें:");
+  if(choice&&choice.trim()){tasks.push({name:choice.trim(),state:"बाकी"});saveDashList("arohi_tasks",tasks);status("कार्य सूची में जोड़ा गया।");}
+  else if(choice===""){const pending=tasks.find(x=>x.state==="बाकी");if(pending){pending.state="पूरा";saveDashList("arohi_tasks",tasks);status("पहला बाकी कार्य पूरा चिह्नित किया।");}}
+ }else if(index===2){
+  const checks=[
+   ["माइक्रोफोन अनुमति",!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)],
+   ["Speech Recognition",!!(window.SpeechRecognition||window.webkitSpeechRecognition)],
+   ["Shared device token",!!localStorage.getItem("arohi_device_token")],
+   ["टीम प्रोफाइल",readDashList("arohi_team").length>0],
+   ["कार्य सूची",readDashList("arohi_tasks").length>0]
+  ];
+  alert("Arohi बेसिक टेस्ट रिपोर्ट\\n\\n"+checks.map(x=>(x[1]?"✓ ":"○ ")+x[0]+(x[1]?" — उपलब्ध":" — सेट नहीं")).join("\\n")+
+   "\\n\\nयह ब्राउज़र/डिवाइस की बेसिक जाँच है, कर्मचारी AI कार्य निष्पादन का प्रमाण नहीं।");
+ }else{
+  const saved=prompt("मेमोरी और ज्ञान\\nयहाँ केवल गैर-संवेदनशील नोट सेव करें।\\n\\nनया नोट लिखें:");
+  if(saved&&saved.trim()){
+   const notes=readDashList("arohi_notes");notes.push({text:saved.trim(),time:new Date().toISOString()});
+   saveDashList("arohi_notes",notes);status("नोट इस डिवाइस पर सेव हुआ।");
+  }else if(saved===""){
+   const notes=readDashList("arohi_notes");
+   alert(notes.length?notes.map((x,i)=>(i+1)+". "+x.text).join("\\n"):"अभी कोई नोट सेव नहीं है।");
+  }
+ }
+}
+dashTiles.forEach((tile,index)=>{
+ tile.setAttribute("role","button");tile.setAttribute("tabindex","0");
+ tile.addEventListener("click",()=>openDashModule(index));
+ tile.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openDashModule(index);}});
+});
+
+
 $("save").onclick = ()=>{
  settings = {
   name:$("s_name").value.trim(),
