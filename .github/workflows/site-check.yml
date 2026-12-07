@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate inline JavaScript in website pages
+      - name: Test voice-first Vision consent contract\n        run: python3 -m unittest scripts/test_vision_consent.py\n      - name: Validate inline JavaScript in website pages
         shell: bash
         run: |
           python3 - <<'PY'
