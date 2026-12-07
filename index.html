@@ -1053,9 +1053,8 @@ async function sendTypedMessage(){
 
 $("send").onclick = sendTypedMessage;
 
-$("typed").addEventListener("focus",()=>{
- setTimeout(()=> $("typed").scrollIntoView({block:"nearest",behavior:"smooth"}),80);
-});
+// The viewport height follows the mobile keyboard; keep the composer in place
+// instead of scrolling the document when the input receives focus.
 $("typed").addEventListener("keydown",event=>{
  if(event.key === "Enter"){
   event.preventDefault();
