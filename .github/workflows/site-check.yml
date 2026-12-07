@@ -2,11 +2,12 @@ name: Arohi Website JavaScript Check
 
 on:
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
   push:
-    branches: [ "main" ]
+    branches: ["main"]
     paths:
       - "*.html"
+      - "scripts/test_vision_consent.py"
       - ".github/workflows/site-check.yml"
 
 permissions:
@@ -20,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Test voice-first Vision consent contract
+        run: python3 -m unittest scripts/test_vision_consent.py
       - name: Validate inline JavaScript in website pages
         shell: bash
         run: |
