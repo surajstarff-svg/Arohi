@@ -77,9 +77,15 @@ button:active{transform:scale(.97)}
 }
 
 /* Premium Arohi monogram + owner dashboard */
-#orb{position:relative;width:clamp(72px,14vw,112px);height:clamp(72px,14vw,112px);border:2px solid #a9eaff;background:radial-gradient(circle at 32% 24%,#ffffff 0 3%,#80eaff 9%,#376bff 36%,#32146e 72%,#080d28 100%);box-shadow:0 0 0 5px #597dff22,0 0 24px #36cfff99,0 0 62px #8b48ff77,inset 0 0 22px #d9f6ff99;display:grid;place-items:center;overflow:visible}
-#orb:before{content:'A';font-weight:900;font-family:Georgia,serif;font-size:clamp(42px,8vw,68px);font-style:italic;line-height:1;color:#e8fbff;text-shadow:0 0 7px #fff,0 0 18px #43dfff,0 0 34px #815bff;transform:skew(-8deg)}
-#orb:after{content:'✦';position:absolute;top:-12px;right:8px;color:#ffe7a0;font-size:20px;text-shadow:0 0 12px #ffc857}
+#orb{position:relative;width:clamp(76px,15vw,116px);height:clamp(76px,15vw,116px);border:2px solid #8cecff;border-radius:50%;background:radial-gradient(circle at 32% 25%,#f8ffff 0 2%,#7cecff 8%,#2469df 28%,#14265f 58%,#090d25 78%);box-shadow:0 0 0 5px #597dff22,0 0 25px #36cfffaa,0 0 68px #8b48ff88,inset -12px -10px 25px #080c2b,inset 8px 7px 20px #d9f6ff99;display:grid;place-items:center;overflow:visible}
+#orb:before{content:'';position:absolute;inset:9%;border-radius:50%;background:repeating-linear-gradient(0deg,transparent 0 13px,#9deeff38 14px 15px),repeating-linear-gradient(90deg,transparent 0 17px,#9deeff30 18px 19px);mask-image:radial-gradient(ellipse,transparent 0 18%,#000 20% 100%);opacity:.8}
+.global-mark{position:relative;z-index:2;font-weight:900;font-family:Georgia,serif;font-size:clamp(43px,8vw,70px);font-style:italic;line-height:1;color:#f1fcff;text-shadow:0 0 7px #fff,0 0 18px #43dfff,0 0 34px #815bff;transform:skew(-8deg)}
+.global-orbit{position:absolute;z-index:3;width:132%;height:43%;border:2px solid #ffd878;border-left-color:#53eaff;border-right-color:#bd83ff;border-radius:50%;transform:rotate(-25deg);box-shadow:0 0 9px #55dfff,0 0 17px #e6b85d88}
+.global-star{position:absolute;z-index:4;top:-8px;right:10px;color:#fff0b0;font-size:18px;text-shadow:0 0 12px #ffc857}
+button:not(:disabled){background:linear-gradient(135deg,#173d79 0%,#2854a7 42%,#57359b 100%);border:1px solid #8bdcff;color:#f7fbff;box-shadow:inset 0 1px 0 #ffffff75,inset 0 -5px 12px #080d3155,0 5px 18px #367dff55,0 0 12px #785cff55}
+button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24px #367dff88,0 0 18px #a16cff88}
+.dash-tile{background:linear-gradient(135deg,#163c69ee,#1b2854f5 58%,#462c78ee);border-color:#70cfff;box-shadow:inset 0 1px 0 #ffffff55,inset 0 -8px 18px #090e3055,0 7px 22px #101c4e99,0 0 12px #428cff55}
+#gear{background:linear-gradient(145deg,#174c80,#50338a);border-color:#9aeaff;box-shadow:inset 0 1px 0 #ffffff88,0 0 18px #5d8cffaa}
 #dashboard{width:100%;max-width:640px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:6px auto}
 .dash-tile{min-height:64px;border:1px solid #537fff88;border-radius:17px;padding:10px 12px;text-align:left;background:linear-gradient(135deg,#172b58dd,#111832ee 65%,#30205cdd);box-shadow:inset 0 1px #ffffff18,0 8px 24px #05091e88;display:flex;align-items:center;gap:10px;color:#f5f8ff}
 .dash-tile .dash-icon{font-size:22px;filter:drop-shadow(0 0 8px #42cfff)}.dash-tile strong{display:block;font-size:13px}.dash-tile small{display:block;color:#aebfe8;font-size:10px;margin-top:3px}
@@ -95,7 +101,7 @@ button:active{transform:scale(.97)}
 <div id="subtitle">आपकी हिंदी AI मैनेजर</div>
 
 <button id="gear" aria-label="सेटिंग्स खोलें" title="सेटिंग्स">⚙</button>
-<div id="orb" aria-label="Arohi A Monogram Orb"></div>
+<div id="orb" aria-label="Arohi Global A Orb"><span class="global-mark">A</span><span class="global-orbit"></span><span class="global-star">✦</span></div>
 <section id="dashboard" aria-label="Arohi Dashboard">
  <div class="dash-tile"><span class="dash-icon">♟</span><span><strong>टीम प्रबंधन</strong><small>मैनेजर और कर्मचारी</small></span></div>
  <div class="dash-tile"><span class="dash-icon">▣</span><span><strong>कार्य केंद्र</strong><small>काम और प्रगति</small></span></div>
