@@ -109,6 +109,14 @@ button:active{transform:scale(.97)}
  Cloudflare सुरक्षित AI कनेक्शन सक्रिय है।
 </div>
 
+ <label>🔐 सुरक्षित Owner Pairing</label>
+ <input id="pair_code" type="password" autocomplete="off" placeholder="Owner pairing code">
+ <button id="pair_device" type="button">इस वेबसाइट को Owner से जोड़ें</button>
+ <small id="pair_status">Pairing code केवल Cloudflare पर सत्यापित होगा।</small>
+ <button id="create_android_token" type="button">Android डिवाइस के लिए Token बनाएँ</button>
+ <input id="android_token_output" type="password" readonly autocomplete="off" placeholder="Android Token — एक बार दिखेगा">
+ <small id="android_token_status">Token केवल अपने Arohi ऐप में दर्ज करें। इसे किसी के साथ साझा न करें।</small>
+
  <label>ElevenLabs API Key (केवल इस टैब के लिए, वैकल्पिक)</label>
  <input id="s_el" type="password" autocomplete="off" placeholder="इस टैब में अस्थायी API Key">
  <small>सुरक्षा: API Key डिवाइस/ब्राउज़र स्टोरेज में सेव नहीं होगी। यह ब्राउज़र से सीधे ElevenLabs को भेजी जाती है; केवल ऐसी कुंजी इस्तेमाल करें जिसे उजागर होने पर बदला जा सके। सुरक्षित सर्वर प्रॉक्सी उपलब्ध होने तक इसे खाली छोड़ना बेहतर है।</small>
@@ -181,6 +189,56 @@ function fillSettings(){
 }
 
 fillSettings();
+
+
+const AROHI_API = "https://solid-ai-api.surajstarff.workers.dev";
+function deviceAuthHeaders(){
+ const token = localStorage.getItem("arohi_device_token") || "";
+ return token ? {"Authorization":"Bearer " + token} : {};
+}
+$("pair_device").onclick = async ()=>{
+ const pairingCode = $("pair_code").value.trim();
+ if(!pairingCode){ $("pair_status").textContent = "पहले Owner pairing code दर्ज करें।"; return; }
+ $("pair_device").disabled = true;
+ $("pair_status").textContent = "Pairing जाँची जा रही है...";
+ try{
+  const response = await fetch(AROHI_API + "/api/pair",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({pairingCode,deviceName:"Arohi Website"})
+  });
+  const data = await response.json();
+  if(!response.ok || !data.ok) throw new Error(data.error || "Pairing असफल");
+  localStorage.setItem("arohi_device_token",data.token);
+  $("pair_code").value = "";
+  $("pair_status").textContent = "वेबसाइट Owner खाते से सुरक्षित रूप से जुड़ गई है।";
+ }catch(error){
+  $("pair_status").textContent = "Pairing नहीं हुई: " + (error.message || "कनेक्शन समस्या");
+ }finally{ $("pair_device").disabled = false; }
+};
+$("create_android_token").onclick = async ()=>{
+ if(!localStorage.getItem("arohi_device_token")){
+  $("android_token_status").textContent = "पहले Owner Pairing पूरी करें।"; return;
+ }
+ $("create_android_token").disabled = true;
+ $("android_token_status").textContent = "Android Token बनाया जा रहा है...";
+ try{
+  const response = await fetch(AROHI_API + "/api/devices",{
+   method:"POST",
+   headers:{"Content-Type":"application/json",...deviceAuthHeaders()},
+   body:JSON.stringify({deviceName:"Arohi Android"})
+  });
+  const data = await response.json();
+  if(!response.ok || !data.ok) throw new Error(data.error || "Token नहीं बन पाया");
+  $("android_token_output").value = data.token;
+  $("android_token_output").type = "text";
+  $("android_token_status").textContent = "Token तैयार है। इसे केवल अपने Android ऐप में दर्ज करें।";
+ }catch(error){
+  $("android_token_status").textContent = "Token नहीं बना: " + (error.message || "कनेक्शन समस्या");
+ }finally{ $("create_android_token").disabled = false; }
+};
+
+
 
 function status(message){
  $("status").textContent = message;
@@ -805,11 +863,12 @@ function smallTalk(text){
 async function askGemini(question) {
   try {
     const response = await fetch(
-      "https://solid-ai-api.surajstarff.workers.dev/api/chat",
+      AROHI_API + "/api/chat",
       {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          ...deviceAuthHeaders()
         },
         body: JSON.stringify({
           message: question,
