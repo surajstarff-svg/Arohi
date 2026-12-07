@@ -116,7 +116,7 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
  <button id="btn">▶ AI शुरू करो</button>
  <button id="stop">■ बंद करो</button>
 </div>
-<div class="buttons utility-actions"><button id="theme" type="button">☀️ Light Mode</button><button id="clearHistory" type="button">🧹 चैट साफ करें</button></div>
+<div class="buttons utility-actions"><button id="theme" type="button">☀️ Light Mode</button><button id="clearHistory" type="button">🧹 इतिहास साफ करें</button></div>
 
 <div id="heard">मैं आपकी आवाज़ सुनने और सवालों के जवाब देने के लिए तैयार हूँ।</div>
 <div id="history" aria-live="polite" aria-label="चैट इतिहास"></div>
@@ -129,11 +129,6 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
   </a>
 </div>
 
-
-<div class="buttons composer">
- <input id="typed" type="text" enterkeyhint="send" placeholder="यहाँ अपना सवाल लिखें...">
- <button id="send">भेजें</button>
-</div>
 
 <div id="set">
  <h3>⚙ Arohi AI Settings</h3>
@@ -1163,44 +1158,6 @@ function onText(text){
 
  handleCommand(clean);
 }
-
-async function sendTypedMessage(){
- const question = $("typed").value.trim();
- if(!question || busy)return;
-
- $("typed").value = "";
- display("आपने कहा: " + question);
- busy = true;
- $("send").disabled = true;
- status("🧠 अरोही जवाब तैयार कर रही है...");
-
- try{
-  const answer = await askGemini(question);
-  display("अरोही: " + answer);
-  status("जवाब तैयार है।");
- }catch(error){
-  console.error("Typed chat failed:",error);
-  display("अरोही: माफ़ कीजिए, संदेश भेजने में समस्या हुई। कृपया दोबारा कोशिश करें।");
-  status("संदेश नहीं भेजा जा सका।");
- }finally{
-  busy = false;
-  $("send").disabled = false;
-  if(started && !speaking && !listening){
-   setTimeout(listen,500);
-  }
- }
-}
-
-$("send").onclick = sendTypedMessage;
-
-// The viewport height follows the mobile keyboard; keep the composer in place
-// instead of scrolling the document when the input receives focus.
-$("typed").addEventListener("keydown",event=>{
- if(event.key === "Enter"){
-  event.preventDefault();
-  $("send").click();
- }
-});
 
 // =====================================
 // 15. START AND STOP
