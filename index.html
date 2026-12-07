@@ -45,43 +45,35 @@ button:active{transform:scale(.97)}
 .footer{font-size:11px;color:var(--muted);padding-top:4px}
 @media(min-width:700px){body{padding:42px 24px}#orb{width:130px;height:130px}}
 @media(max-width:420px){body{padding:22px 13px}.buttons button{flex:1}#typed{width:100%;flex-basis:100%}#send{width:100%}}
-/* Responsive chat composer */
+/* Fixed viewport layout: buttons stay anchored; content panels adapt. */
 @media(max-width:600px){
- /* Keep every control in normal document flow. Short screens scroll instead of
-    clipping buttons; tall screens naturally get more breathing room. */
- html{min-height:100%;overflow-x:hidden}
- body{height:auto;min-height:100vh;min-height:100dvh;overflow-x:hidden;overflow-y:auto;
-  padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px);
-  justify-content:flex-start;gap:clamp(5px,1.2vh,10px);-webkit-overflow-scrolling:touch}
- h1{margin-top:clamp(0px,1vh,8px);font-size:clamp(23px,7vw,32px);line-height:1.15}
- #subtitle{font-size:clamp(11px,3.2vw,13px);margin-top:0;line-height:1.35}
- #orb{width:clamp(42px,13vw,58px);height:clamp(42px,13vw,58px);margin:0 auto}
- #status{font-size:clamp(11px,3.3vw,13px);min-height:20px;line-height:1.35}
- .buttons{gap:8px;flex-wrap:wrap;align-items:stretch}
- .buttons button{flex:1 1 130px;min-width:0;min-height:44px;padding:10px clamp(8px,2.5vw,14px);font-size:clamp(12px,3.4vw,14px);line-height:1.25;white-space:normal;overflow-wrap:anywhere}
- #heard{min-height:clamp(48px,9vh,82px);max-height:18vh;overflow:auto;padding:10px 12px;font-size:13px;line-height:1.5}
- #history{flex:none;width:100%;min-height:70px;max-height:30vh;overflow:auto;padding:8px 12px}
- .composer{display:flex;flex-wrap:nowrap;flex-shrink:0;padding-bottom:2px;width:100%}
- #typed{width:0;min-width:0;flex:1 1 0;padding:12px 10px;font-size:16px}
- #send{width:auto;min-width:72px;flex:0 0 auto;padding-inline:12px}
- #set{position:fixed;z-index:20;left: max(10px, env(safe-area-inset-left));right:max(10px, env(safe-area-inset-right));
-  top:calc(env(safe-area-inset-top) + 10px);bottom:calc(env(safe-area-inset-bottom) + 10px);
-  width:auto;max-width:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:clamp(14px,4vw,22px)}
- #set button{width:100%;min-height:44px;white-space:normal}
- #videoBox{max-height:18vh;overflow:auto}
- .footer{display:block;font-size:10px;padding-bottom:2px}
+ html,body{width:100%;height:var(--app-height,100dvh);min-height:0;overflow:hidden}
+ body{padding:calc(env(safe-area-inset-top) + 7px) max(9px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 7px) max(9px,env(safe-area-inset-left));justify-content:flex-start;gap:clamp(3px,.7vh,7px)}
+ h1{font-size:clamp(21px,6.4vw,30px);line-height:1.08;flex:0 0 auto}
+ #subtitle{font-size:clamp(10px,2.9vw,12px);margin:0;line-height:1.15;flex:0 0 auto}
+ #orb{width:clamp(34px,9vh,52px);height:clamp(34px,9vh,52px);margin:0 auto;flex:0 0 auto}
+ #status{font-size:clamp(10px,3vw,13px);min-height:17px;line-height:1.2;flex:0 0 auto}
+ .buttons{display:flex;flex:0 0 auto;gap:6px;flex-wrap:nowrap;align-items:stretch;width:100%;max-width:600px}
+ .buttons button{flex:1 1 0;min-width:0;min-height:42px;padding:7px clamp(4px,1.8vw,10px);font-size:clamp(10px,3.1vw,13px);line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+ #heard{flex:1 1 0;min-height:42px;max-height:none;overflow:auto;padding:9px 10px;font-size:12px;line-height:1.4}
+ #history{flex:1 1 0;width:100%;min-height:38px;max-height:none;overflow:auto;padding:7px 10px;font-size:12px}
+ .composer{display:flex;flex:0 0 auto;gap:6px;width:100%;padding-bottom:0}
+ #typed{width:0;min-width:0;flex:1 1 0;padding:10px 9px;font-size:16px}
+ #send{width:auto;min-width:66px;min-height:42px;flex:0 0 auto;padding-inline:10px}
+ #set{position:fixed;z-index:20;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 8px);bottom:calc(env(safe-area-inset-bottom) + 8px);width:auto;max-width:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:clamp(12px,3.5vw,20px)}
+ #set button{width:100%;min-height:42px;white-space:normal}
+ #videoBox{flex:0 0 auto;max-height:12vh;overflow:auto;padding:8px!important}
+ #videoBox h3{font-size:13px;margin:0 0 4px}
+ #videoBox p{font-size:11px;margin:3px 0}
+ #videoLink{padding:8px!important;font-size:12px}
+ .footer{flex:0 0 auto;font-size:9px;padding:0}
 }
-@media(max-width:360px){
- body{padding-left:9px;padding-right:9px}
- .buttons{gap:6px}
- .buttons button{flex-basis:115px;padding:9px 7px;font-size:12px}
- #send{min-width:64px}
-}
-@media(max-height:650px) and (max-width:600px){
- body{gap:5px;padding-top:calc(env(safe-area-inset-top) + 6px)}
- #orb{width:40px;height:40px}
- #heard{max-height:14vh;min-height:42px}
- #history{max-height:22vh;min-height:54px}
+@media(max-width:380px){.buttons{gap:4px}.buttons button{font-size:clamp(9px,2.8vw,11px);padding-inline:3px}#send{min-width:58px}}
+@media(max-height:620px) and (max-width:600px){
+ body{gap:3px;padding-top:calc(env(safe-area-inset-top) + 4px);padding-bottom:calc(env(safe-area-inset-bottom) + 4px)}
+ h1{font-size:21px}#subtitle{display:none}#orb{width:30px;height:30px}
+ #status{min-height:15px;font-size:10px}.buttons button{min-height:38px;padding-block:5px}
+ #heard,#history{min-height:30px;padding-block:6px}#videoBox{display:none!important}.footer{display:none}
 }
 </style>
 </head>
