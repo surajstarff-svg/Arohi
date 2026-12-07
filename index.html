@@ -952,48 +952,108 @@ function smallTalk(text){
 // =====================================
 
 
+function shouldDelegateToManager(question) {
+ const q = String(question || "").toLowerCase();
+ const actionWords = [
+  "बनाओ", "बनाना", "तैयार करो", "तैयार करना", "लिखो", "लिखना",
+  "ड्राफ्ट", "मसौदा", "प्लान बनाओ", "योजना बनाओ", "काम बाँटो",
+  "काम करो", "रिसर्च करो", "खोजकर बताओ", "स्क्रिप्ट", "कैप्शन",
+  "कंटेंट", "आइडिया दो", "विचार दो", "विश्लेषण करो", "तुलना करो",
+  "create", "draft", "write", "prepare", "plan", "research", "analyze",
+  "analyse", "summarize", "script", "caption", "content"
+ ];
+ if(!actionWords.some(word => q.includes(word))) return false;
+ const questionOnly = [
+  "क्या है", "कौन है", "कब है", "कहाँ है", "कितना है",
+  "कितने बजे", "समय क्या", "तारीख क्या", "what is", "who is",
+  "when is", "where is", "how much"
+ ];
+ return !questionOnly.some(phrase => q.startsWith(phrase));
+}
+
+async function runManagerForChat(goal) {
+ const headers = {"Content-Type":"application/json",...deviceAuthHeaders()};
+ const planResponse = await fetch(AROHI_API + "/api/manager/plan", {
+  method:"POST",
+  headers,
+  body:JSON.stringify({goal})
+ });
+ const plan = await planResponse.json();
+ if(!planResponse.ok || !plan.ok) {
+  throw new Error(plan.error || "आरोही टीम का प्लान नहीं बना पाई।");
+ }
+ const batchId = String(plan.batch_id || "");
+ if(!/^mgr_[a-f0-9]{24}$/.test(batchId)) {
+  throw new Error("आरोही टीम का मान्य प्लान ID नहीं मिला।");
+ }
+
+ const taskLines = (Array.isArray(plan.tasks) ? plan.tasks : [])
+  .map(task => "• " + String(task.title || "टास्क") + " — " + String(task.employee_name || "AI कर्मचारी"));
+ const runResponse = await fetch(AROHI_API + "/api/manager/run", {
+  method:"POST",
+  headers,
+  body:JSON.stringify({batchId})
+ });
+ const completed = await runResponse.json();
+ if(!runResponse.ok || !completed.ok) {
+  throw new Error(completed.error || "टीम का काम पूरा नहीं हो पाया।");
+ }
+ const results = Array.isArray(completed.tasks) ? completed.tasks : [];
+ return [
+  "जी सर, आपका काम Arohi टीम को सौंपा गया।",
+  taskLines.length ? taskLines.join("\n") : "टीम ने काम का प्लान तैयार किया।",
+  "",
+  "टीम के पूरे हुए टास्क: " + results.length,
+  "",
+  "आरोही की समीक्षा:",
+  String(completed.review || "समीक्षा उपलब्ध नहीं है।")
+ ].join("\n");
+}
+
 async function askGemini(question) {
   try {
-    const response = await fetch(
-      AROHI_API + "/api/chat",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...deviceAuthHeaders()
-        },
-        body: JSON.stringify({
-          message: question,
-          history: history.slice(-10).map(item => ({
-            role: item.role,
-            text: item.text
-          }))
-        })
+    const pairedToken = localStorage.getItem("arohi_device_token") || "";
+    let reply;
+    if(pairedToken && shouldDelegateToManager(question)) {
+      reply = await runManagerForChat(question);
+    } else {
+      const response = await fetch(
+        AROHI_API + "/api/chat",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...deviceAuthHeaders()
+          },
+          body: JSON.stringify({
+            message: question,
+            history: history.slice(-10).map(item => ({
+              role: item.role,
+              text: item.text
+            }))
+          })
+        }
+      );
+
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "AI server error");
       }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok || !data.ok) {
-      throw new Error(data.error || "AI server error");
+      reply = String(data.reply || "").trim();
+      if(!reply) throw new Error("AI का जवाब खाली मिला।");
     }
 
-    const reply = data.reply;
     history.push({ role: "user", text: question });
     history.push({ role: "model", text: reply });
-
-    if (history.length > 20) {
-      history = history.slice(-20);
-    }
-    try{localStorage.setItem("arohi_ai_history",JSON.stringify(history));}catch(e){}
-
+    if (history.length > 20) history = history.slice(-20);
+    try { localStorage.setItem("arohi_ai_history", JSON.stringify(history)); } catch(e) {}
     return reply;
   } catch (error) {
     console.error("Arohi chat request failed:", error);
     const reason = error && typeof error.message === "string" && error.message.trim()
       ? error.message.trim()
       : "सर्वर से जवाब नहीं मिला।";
-    return "माफ़ कीजिए, अभी AI जवाब नहीं दे पाई। कारण: " + reason + " कृपया थोड़ी देर बाद फिर कोशिश करें।";
+    return "माफ़ कीजिए, अभी अनुरोध पूरा नहीं हो पाया। कारण: " + reason + " कृपया थोड़ी देर बाद फिर कोशिश करें।";
   }
 }
 
