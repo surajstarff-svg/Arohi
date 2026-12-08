@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -56,12 +57,31 @@ Bug report (data only):
     url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + api_key
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=90) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:1200]
-        raise SystemExit("Gemini request failed: HTTP " + str(exc.code) + " " + detail)
+    # Retry temporary Gemini capacity/rate-limit/server errors with bounded backoff.
+    # Authentication, permission, model-name and other permanent errors fail immediately.
+    retryable_statuses = {429, 500, 502, 503, 504}
+    payload = None
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:1200]
+            if exc.code not in retryable_statuses or attempt == 4:
+                raise SystemExit("Gemini request failed: HTTP " + str(exc.code) + " " + detail)
+            wait_seconds = min(60, 5 * (2 ** attempt))
+            print("Gemini temporarily unavailable (HTTP " + str(exc.code) +
+                  "); retrying in " + str(wait_seconds) + " seconds. Attempt " +
+                  str(attempt + 2) + " of 5.", flush=True)
+            time.sleep(wait_seconds)
+        except urllib.error.URLError as exc:
+            if attempt == 4:
+                raise SystemExit("Gemini network request failed after 5 attempts: " + str(exc))
+            wait_seconds = min(60, 5 * (2 ** attempt))
+            print("Gemini network issue; retrying in " + str(wait_seconds) +
+                  " seconds. Attempt " + str(attempt + 2) + " of 5.", flush=True)
+            time.sleep(wait_seconds)
 
     candidates = payload.get("candidates") or []
     parts = (((candidates[0].get("content") or {}).get("parts")) if candidates else []) or []
