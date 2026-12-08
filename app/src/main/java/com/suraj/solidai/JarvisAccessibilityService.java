@@ -1,6 +1,8 @@
 package com.suraj.solidai;
 import android.accessibilityservice.AccessibilityService;
 import android.os.Bundle;
+import android.graphics.Path;
+import android.accessibilityservice.GestureDescription;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.ArrayList;
