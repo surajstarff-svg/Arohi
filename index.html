@@ -25,7 +25,8 @@ h1{font-size:clamp(28px,5vw,40px);letter-spacing:.12em;margin:0;background:linea
 .history-user{color:var(--accent)}
 .history-ai{color:var(--text)}
 button{border:1px solid transparent;border-radius:13px;padding:13px 20px;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(110deg,#4c72e8,#8254d6);color:white;box-shadow:0 8px 24px #4569d833;transition:transform .16s,filter .16s}
-button:hover{filter:brightness(1.08);transform:translateY(-1px)}\n.top-actions{display:flex;align-items:center;justify-content:center;gap:10px}.top-actions #accountLink{display:inline-block;padding:11px 15px;border:1px solid var(--line);border-radius:13px;background:var(--panel2);color:var(--text);font-weight:700;text-decoration:none;font-size:14px}
+button:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.top-actions{display:flex;align-items:center;justify-content:center;gap:10px}.top-actions #accountLink{display:inline-block;padding:11px 15px;border:1px solid var(--line);border-radius:13px;background:var(--panel2);color:var(--text);font-weight:700;text-decoration:none;font-size:14px}
 button:disabled{opacity:.55;cursor:not-allowed}
 button:active{transform:scale(.97)}
 .buttons{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:600px}
@@ -290,9 +291,10 @@ function status(message){
 }
 
 function display(message){
- $("heard").textContent = message;
- if(message.startsWith("आपने कहा: ")) appendHistory("user",message.slice("आपने कहा: ".length));
- else if(message.startsWith("अरोही: ")) appendHistory("model",message.slice("अरोही: ".length));
+ const clean = String(message).replace(/\\*/g,"").replace(/`/g,"").replace(/^#{1,6}\\s*/gm,"").trim();
+ $("heard").textContent = clean;
+ if(clean.startsWith("आपने कहा: ")) appendHistory("user",clean.slice("आपने कहा: ".length));
+ else if(clean.startsWith("अरोही: ")) appendHistory("model",clean.slice("अरोही: ".length));
 }
 
 const themeButton = $("theme");
