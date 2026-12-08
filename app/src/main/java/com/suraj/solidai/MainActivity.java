@@ -439,7 +439,9 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
     }
 
     private void setServiceSpeechState(boolean speaking) {
-        if (!voiceLoopEnabled) return;
+        if (!voiceLoopEnabled
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) return;
         Intent service = new Intent(this, WakeListeningService.class);
         service.setAction(speaking ? WakeListeningService.ACTION_SPEECH_START
                 : WakeListeningService.ACTION_SPEECH_END);
