@@ -21,7 +21,15 @@ public class JarvisVoiceInteractionSessionService extends VoiceInteractionSessio
         public void onShow(Bundle args, int showFlags) {
             super.onShow(args, showFlags);
             Intent launch = new Intent(getContext(), MainActivity.class);
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            if (args != null) {
+                if (args.getBoolean("jarvis_wake_detected", false)) {
+                    launch.putExtra("jarvis_wake_detected", true);
+                }
+                String command = args.getString("jarvis_initial_command", "");
+                if (!command.trim().isEmpty()) launch.putExtra("jarvis_initial_command", command);
+            }
             startAssistantActivity(launch);
             finish();
         }
