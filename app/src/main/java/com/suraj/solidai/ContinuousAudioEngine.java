@@ -136,19 +136,30 @@ public final class ContinuousAudioEngine {
         File target = new File(dir, name);
         if (target.exists() && target.length() >= minimumBytes) return target;
         File temp = new File(dir, name + ".download");
-        if (temp.exists()) temp.delete();
-        main.post(() -> listener.onModelDownload(name + " डाउनलोड हो रहा है…"));
+        // Keep a partial download so a temporary network interruption does not
+        // force the phone to download the large Whisper model from byte zero.
+        long existingBytes = temp.exists() ? temp.length() : 0L;
+        main.post(() -> listener.onModelDownload("आवाज़ पहचान सुविधा लोड हो रही है…"));
         HttpURLConnection connection = null;
+        boolean completed = false;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
-            connection.setConnectTimeout(20000);
-            connection.setReadTimeout(60000);
+            connection.setConnectTimeout(30000);
+            connection.setReadTimeout(180000);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("User-Agent", "JARVIS-Android/1.0");
+            if (existingBytes > 0) {
+                connection.setRequestProperty("Range", "bytes=" + existingBytes + "-");
+            }
             int code = connection.getResponseCode();
-            if (code < 200 || code >= 300) throw new Exception("मॉडल डाउनलोड HTTP " + code);
+            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
+                throw new Exception("मॉडल डाउनलोड HTTP " + code);
+            }
+            // A server may ignore Range and return the whole file (200).
+            // In that case overwrite the old partial file instead of appending.
+            boolean append = existingBytes > 0 && code == HttpURLConnection.HTTP_PARTIAL;
             try (InputStream input = connection.getInputStream();
-                 FileOutputStream output = new FileOutputStream(temp)) {
+                 FileOutputStream output = new FileOutputStream(temp, append)) {
                 byte[] buffer = new byte[64 * 1024];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
@@ -157,13 +168,20 @@ public final class ContinuousAudioEngine {
                 }
                 output.getFD().sync();
             }
-            if (temp.length() < minimumBytes) throw new Exception(name + " अधूरा डाउनलोड हुआ");
-            if (target.exists()) target.delete();
+            if (temp.length() < minimumBytes) {
+                throw new Exception(name + " अधूरा डाउनलोड हुआ");
+            }
+            if (target.exists() && !target.delete()) {
+                throw new Exception(name + " पुरानी फ़ाइल बदली नहीं जा सकी");
+            }
             if (!temp.renameTo(target)) throw new Exception(name + " फ़ाइल सेव नहीं हुई");
+            completed = true;
             return target;
         } finally {
             if (connection != null) connection.disconnect();
-            if (temp.exists()) temp.delete();
+            // Keep incomplete bytes for the next retry; remove only after a
+            // successful move into the final model filename.
+            if (completed && temp.exists()) temp.delete();
         }
     }
 
@@ -175,13 +193,28 @@ public final class ContinuousAudioEngine {
         AudioRecord audio = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT, bufferBytes);
+        // Some device firmware does not expose VOICE_RECOGNITION capture
+        // correctly. Fall back to the standard MIC source on those devices.
         if (audio.getState() != AudioRecord.STATE_INITIALIZED) {
-            audio.release();
+            try { audio.release(); } catch (Exception ignored) {}
+            audio = new AudioRecord(MediaRecorder.AudioSource.MIC,
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, bufferBytes);
+        }
+        if (audio.getState() != AudioRecord.STATE_INITIALIZED) {
+            try { audio.release(); } catch (Exception ignored) {}
             throw new Exception("Android ने माइक्रोफोन शुरू नहीं किया");
         }
         recorder = audio;
-        audio.startRecording();
+        try {
+            audio.startRecording();
+        } catch (Exception startError) {
+            try { audio.release(); } catch (Exception ignored) {}
+            recorder = null;
+            throw startError;
+        }
         if (audio.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+            try { audio.stop(); } catch (Exception ignored) {}
             audio.release();
             recorder = null;
             throw new Exception("माइक्रोफोन रिकॉर्डिंग शुरू नहीं हुई");
