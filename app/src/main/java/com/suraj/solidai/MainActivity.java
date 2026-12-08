@@ -572,9 +572,7 @@ private Runnable listeningRestart;
                         String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
                         if (!awaitingCommand) {
                             if (normalized.contains("जार्विस") || normalized.contains("जर्विस")
-                                    || normalized.contains("आरोही") || normalized.contains("अरोही")
-                                    || normalized.equals("jarvis") || normalized.contains("hey jarvis")
-                                    || normalized.contains("arohi")) {
+                                    || normalized.equals("jarvis") || normalized.contains("hey jarvis")) {
                                 awaitingCommand = true;
                                 prefs.edit().putBoolean("continuous_command_mode", true).apply();
                                 String firstCommand = spoken
@@ -582,9 +580,6 @@ private Runnable listeningRestart;
                                         .replace("हे जार्विस", " ")
                                         .replace("जार्विस", " ")
                                         .replace("जर्विस", " ")
-                                        .replace("हे आरोही", " ")
-                                        .replace("आरोही", " ")
-                                        .replace("अरोही", " ")
                                         .replaceAll("^[\\s,，:;.!?।-]+|[\\s,，:;.!?।-]+$", "")
                                         .trim();
                                 if (!firstCommand.isEmpty()) {
