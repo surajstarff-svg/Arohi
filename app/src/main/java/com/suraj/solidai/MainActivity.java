@@ -78,7 +78,19 @@ private Runnable timerRunnable;
 private boolean recognitionActive = false;
 private boolean activityResumed = false;
 private boolean isSpeaking = false;
-private Runnable listeningRestart;
+private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
+    @Override public void onReceive(Context context, Intent intent) {
+        if (intent == null || chat == null) return;
+        String text = intent.getStringExtra("text");
+        if (text == null || text.trim().isEmpty()) return;
+        if (WakeListeningService.ACTION_TRANSCRIPT.equals(intent.getAction())) {
+            addLine("आप", text);
+        } else if (WakeListeningService.ACTION_REPLY.equals(intent.getAction())) {
+            addLine("JARVIS", text);
+        }
+    }
+};
+    private Runnable listeningRestart;
 
 
     @Override public void onCreate(Bundle state) {
