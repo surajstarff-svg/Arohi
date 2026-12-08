@@ -202,7 +202,8 @@ public final class ContinuousAudioEngine {
                 if (read == AudioRecord.ERROR_DEAD_OBJECT
                         || read == AudioRecord.ERROR_INVALID_OPERATION
                         || read == AudioRecord.ERROR_BAD_VALUE) {
-                    main.post(() -> listener.onError("Android ने माइक्रोफोन सत्र बंद कर दिया"));
+                    running.set(false);
+                    main.post(() -> listener.onError("माइक्रोफोन सत्र पुनः शुरू किया जा रहा है"));
                     break;
                 }
                 continue;
@@ -281,7 +282,7 @@ public final class ContinuousAudioEngine {
     }
 
     public void stop() {
-        if (!running.getAndSet(false)) return;
+        running.set(false);
         AudioRecord audio = recorder;
         recorder = null;
         if (audio != null) {
