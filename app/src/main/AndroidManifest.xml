@@ -50,6 +50,18 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/jarvis_accessibility_service" />
         </service>
         <service
+            android:name=".JarvisRecognitionService"
+            android:label="JARVIS Speech Recognition"
+            android:permission="android.permission.BIND_SPEECH_RECOGNITION"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/jarvis_recognition_service" />
+        </service>
+        <service
             android:name=".JarvisVoiceInteractionService"
             android:permission="android.permission.BIND_VOICE_INTERACTION"
             android:exported="true">
