@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.app.role.RoleManager;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -12,9 +15,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.View;
@@ -54,7 +54,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private static final int REQ_CAMERA = 44;
     private TextView chat;
     private EditText input;
-    private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private SharedPreferences prefs;
     private boolean ttsReady = false;
@@ -87,6 +86,14 @@ private Runnable listeningRestart;
         prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
         tts = new TextToSpeech(this, this);
         buildScreen();
+        IntentFilter voiceFilter = new IntentFilter();
+        voiceFilter.addAction(WakeListeningService.ACTION_TRANSCRIPT);
+        voiceFilter.addAction(WakeListeningService.ACTION_REPLY);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(voiceUiReceiver, voiceFilter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(voiceUiReceiver, voiceFilter);
+        }
         if (chat.length() == 0) {
             addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
@@ -99,7 +106,6 @@ private Runnable listeningRestart;
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     == PackageManager.PERMISSION_GRANTED) {
                 startVoiceService();
-                if (activityResumed) startListening();
             } else {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             }
@@ -420,28 +426,22 @@ private Runnable listeningRestart;
         chat.append(who + ":\n" + text + "\n\n");
     }
 
-    private void resumeCorrectMicrophoneOwner() {
+    private void setServiceSpeechState(boolean speaking) {
         if (!voiceLoopEnabled) return;
-        if (activityResumed) {
-            setBackgroundWakeListening(false);
-            scheduleListening(700);
-        } else {
-            // The foreground service owns the microphone while another app is visible.
-            setBackgroundWakeListening(true);
-        }
+        Intent service = new Intent(this, WakeListeningService.class);
+        service.setAction(speaking ? WakeListeningService.ACTION_SPEECH_START
+                : WakeListeningService.ACTION_SPEECH_END);
+        try { startService(service); } catch (Exception ignored) {}
+    }
+
+    private void resumeCorrectMicrophoneOwner() {
+        if (voiceLoopEnabled) setServiceSpeechState(false);
     }
 
     private void speak(String text) {
-        if (!voiceLoopEnabled) return;
-        // Never let Android's background recognizer and foreground TTS/recognizer
-        // compete for the microphone/audio focus.
-        setBackgroundWakeListening(false);
-        if (!ttsReady) {
-            isSpeaking = false;
-            mainHandler.postDelayed(this::resumeCorrectMicrophoneOwner, 500);
-            return;
-        }
-        String id = "arohi_" + (++utteranceCounter);
+        if (!voiceLoopEnabled || !ttsReady || tts == null) return;
+        setServiceSpeechState(true);
+        String id = "jarvis_ui_" + (++utteranceCounter);
         isSpeaking = true;
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
             @Override public void onStart(String utteranceId) {}
@@ -461,15 +461,9 @@ private Runnable listeningRestart;
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
     }
 
-    private void scheduleListening(long delayMs) {
-        if (!voiceLoopEnabled || !activityResumed || isFinishing() || isSpeaking) return;
-        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
-        listeningRestart = () -> {
-            listeningRestart = null;
-            startListening();
-        };
-        mainHandler.postDelayed(listeningRestart, delayMs);
-    }
+    // Kept as a compatibility shim for existing text-command handlers.
+    // Voice capture itself is continuous and is never restarted per utterance.
+    private void scheduleListening(long delayMs) { }
 
     private void startVoiceService() {
         if (!voiceLoopEnabled || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
@@ -532,108 +526,17 @@ private Runnable listeningRestart;
         super.onResume();
         activityResumed = true;
         if (!voiceLoopEnabled) return;
-        setBackgroundWakeListening(false);
+        // The foreground service is the sole microphone owner in both foreground
+        // and background. Never start an Activity SpeechRecognizer here.
+        setBackgroundWakeListening(true);
         consumeAssistantIntent(getIntent());
-        if (recognizer != null && !recognitionActive && !isSpeaking) scheduleListening(500);
-        else if (recognizer == null) scheduleListening(500);
     }
 
     @Override protected void onStop() {
         activityResumed = false;
         super.onStop();
-        if (voiceLoopEnabled && !isFinishing()) {
-            if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
-            listeningRestart = null;
-            if (recognizer != null) {
-                try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
-                recognizer = null;
-            }
-            recognitionActive = false;
-            // Do not start background recognition while TTS is still speaking.
-            // speak() will hand microphone ownership back when playback finishes.
-            if (!isSpeaking) setBackgroundWakeListening(true);
-        }
-    }
-
-    private void startListening() {
-        if (!voiceLoopEnabled || !activityResumed || isFinishing() || isSpeaking || recognitionActive) return;
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status("इस फोन में Speech Recognition उपलब्ध नहीं है");
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
-            return;
-        }
-        try {
-            if (recognizer == null) {
-                recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-                recognizer.setRecognitionListener(new RecognitionListener() {
-                    @Override public void onReadyForSpeech(Bundle p) {
-                        recognitionActive = true;
-                        status(awaitingCommand ? "जी सर, अपना कमांड बताइए" : "“JARVIS” सुन रहा हूँ");
-                    }
-                    @Override public void onBeginningOfSpeech() { status("सुन रही हूँ..."); }
-                    @Override public void onRmsChanged(float r) {}
-                    @Override public void onBufferReceived(byte[] b) {}
-                    @Override public void onEndOfSpeech() { status("समझ रही हूँ..."); }
-                    @Override public void onError(int e) {
-                        recognitionActive = false;
-                        if (voiceLoopEnabled) scheduleListening(e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1400 : 850);
-                    }
-                    @Override public void onResults(Bundle b) {
-                        recognitionActive = false;
-                        ArrayList<String> results = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        String spoken = (results == null || results.isEmpty()) ? "" : results.get(0).trim();
-                        String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
-                        if (!awaitingCommand) {
-                            if (normalized.contains("जार्विस") || normalized.contains("जर्विस")
-                                    || normalized.equals("jarvis") || normalized.contains("hey jarvis")) {
-                                awaitingCommand = true;
-                                prefs.edit().putBoolean("continuous_command_mode", true).apply();
-                                String firstCommand = spoken
-                                        .replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
-                                        .replace("हे जार्विस", " ")
-                                        .replace("जार्विस", " ")
-                                        .replace("जर्विस", " ")
-                                        .replaceAll("^[\\s,，:;.!?।-]+|[\\s,，:;.!?।-]+$", "")
-                                        .trim();
-                                if (!firstCommand.isEmpty()) {
-                                    handleCommand(firstCommand);
-                                } else {
-                                    status("जी, बताइए");
-                                    speak("जी, बताइए।");
-                                }
-                            } else {
-                                status("“JARVIS” सुन रहा हूँ");
-                                scheduleListening(500);
-                            }
-                        } else {
-                            // Stay in the active conversation session after each command.
-                            // The user only needs to say "JARVIS" once; sleep/stop commands
-                            // explicitly end the session in handleCommand().
-                            awaitingCommand = true;
-                            if (!spoken.isEmpty()) handleCommand(spoken);
-                            scheduleListening(900);
-                        }
-                    }
-                    @Override public void onPartialResults(Bundle b) {}
-                    @Override public void onEvent(int t, Bundle p) {}
-                });
-            }
-            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            String voiceLanguage = prefs.getString("voice_language", "hi-IN");
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLanguage);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLanguage);
-            i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            recognitionActive = true;
-            recognizer.startListening(i);
-        } catch (Exception ex) {
-            recognitionActive = false;
-            scheduleListening(1500);
-        }
+        // Keep the already-started foreground microphone service as the only
+        // recognizer while another app is in front.
     }
 
     private String cleanAnswer(String text) {
@@ -1120,12 +1023,6 @@ private Runnable listeningRestart;
             awaitingCommand = false;
             if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
             listeningRestart = null;
-            recognitionActive = false;
-            if (recognizer != null) {
-                try { recognizer.cancel(); } catch (Exception ignored) {}
-                try { recognizer.destroy(); } catch (Exception ignored) {}
-                recognizer = null;
-            }
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
                 status("माइक्रोफोन अनुमति चाहिए");
@@ -1148,11 +1045,10 @@ private Runnable listeningRestart;
 
         boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
-        boolean speech = SpeechRecognizer.isRecognitionAvailable(this);
         boolean voice = ttsReady;
         String report = "JARVIS सिस्टम जाँच:\\n"
                 + "माइक्रोफोन अनुमति: " + (mic ? "उपलब्ध" : "नहीं मिली") + "\\n"
-                + "Speech Recognition: " + (speech ? "उपलब्ध" : "उपलब्ध नहीं") + "\\n"
+                + "स्थानीय Whisper इंजन: foreground service में" + "\\n"
                 + "बोलने की सेवा (TTS): " + (voice ? "तैयार" : "तैयार नहीं") + "\\n"
                 + "वॉइस लूप: " + (voiceLoopEnabled ? "चालू" : "स्लीप मोड");
         status("सिस्टम जाँच पूरी");
@@ -1180,11 +1076,6 @@ private Runnable listeningRestart;
             awaitingCommand = false;
             if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
             listeningRestart = null;
-            recognitionActive = false;
-            if (recognizer != null) {
-                try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
-                recognizer = null;
-            }
             startVoiceService();
             status("JARVIS स्लीप मोड में है — केवल JARVIS wake word सुनेगा");
             addLine("JARVIS", "जी सर। अब मैं केवल JARVIS कहकर दोबारा चालू करने का इंतज़ार करूँगा।");
@@ -1731,7 +1622,6 @@ private String sendToAI(String question) throws Exception {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQ_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             if (voiceLoopEnabled) startVoiceService();
-            if (activityResumed) startListening();
         } else if (requestCode == REQ_AUDIO) {
             Toast.makeText(this, "आवाज़ के लिए माइक्रोफोन अनुमति जरूरी है।", Toast.LENGTH_LONG).show();
         } else if (requestCode == REQ_CAMERA) {
@@ -1747,10 +1637,7 @@ private String sendToAI(String question) throws Exception {
         activityResumed = false;
         if (timerRunnable != null) mainHandler.removeCallbacks(timerRunnable);
         if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
-        if (recognizer != null) {
-            try { recognizer.cancel(); } catch (Exception ignored) {}
-            recognizer.destroy();
-        }
+        try { unregisterReceiver(voiceUiReceiver); } catch (Exception ignored) {}
         if (tts != null) tts.shutdown();
         networkExecutor.shutdownNow();
         super.onDestroy();
