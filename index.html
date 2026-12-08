@@ -291,7 +291,7 @@ function status(message){
 }
 
 function display(message){
- const clean = String(message).replace(/\\*/g,"").replace(/`/g,"").replace(/^#{1,6}\\s*/gm,"").trim();
+ const clean = String(message).replace(/\*/g,"").replace(/`/g,"").replace(/^#{1,6}\s*/gm,"").trim();
  $("heard").textContent = clean;
  if(clean.startsWith("आपने कहा: ")) appendHistory("user",clean.slice("आपने कहा: ".length));
  else if(clean.startsWith("अरोही: ")) appendHistory("model",clean.slice("अरोही: ".length));
