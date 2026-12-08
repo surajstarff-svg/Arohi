@@ -16,26 +16,60 @@ public class JarvisAccessibilityService extends AccessibilityService {
  @Override public void onDestroy(){if(instance==this)instance=null;super.onDestroy();}
  public static boolean clickVisibleText(String target){
   JarvisAccessibilityService s=instance;if(s==null||target==null||target.trim().isEmpty())return false;
-  String wanted=normal(target);if(isSensitiveAction(wanted))return false;
+  String wanted=normal(target);if(wanted.isEmpty()||isSensitiveAction(wanted))return false;
   AccessibilityNodeInfo root=s.getRootInActiveWindow();if(root==null)return false;
-  List<AccessibilityNodeInfo> matches=new ArrayList<>();collect(root,wanted,matches);
+  List<AccessibilityNodeInfo> exact=new ArrayList<>();collectMatches(root,wanted,exact,false);
+  List<AccessibilityNodeInfo> matches=exact;
+  // A shortened spoken name may match a longer visible label, but only when unique.
+  if(matches.isEmpty()) { matches=new ArrayList<>(); collectMatches(root,wanted,matches,true); }
   if(matches.size()!=1)return false;
   AccessibilityNodeInfo node=matches.get(0),clickable=node;
   while(clickable!=null&&!clickable.isClickable())clickable=clickable.getParent();
-  return clickable!=null&&clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+  return clickable!=null&&clickable.isEnabled()
+      &&clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK);
  }
- private static void collect(AccessibilityNodeInfo n,String wanted,List<AccessibilityNodeInfo> out){
+ private static void collectMatches(AccessibilityNodeInfo n,String wanted,List<AccessibilityNodeInfo> out,boolean partial){
   if(n==null||out.size()>1||!n.isVisibleToUser())return;
   CharSequence t=n.getText(),d=n.getContentDescription();
-  if(wanted.equals(normal(t==null?"":t.toString()))||wanted.equals(normal(d==null?"":d.toString())))out.add(AccessibilityNodeInfo.obtain(n));
-  for(int i=0;i<n.getChildCount()&&out.size()<=1;i++)collect(n.getChild(i),wanted,out);
+  String text=normal(t==null?"":t.toString()),desc=normal(d==null?"":d.toString());
+  boolean match=partial
+      ? ((!text.isEmpty()&&(text.startsWith(wanted)||text.endsWith(" "+wanted)))
+         ||(!desc.isEmpty()&&(desc.startsWith(wanted)||desc.endsWith(" "+wanted))))
+      : (wanted.equals(text)||wanted.equals(desc));
+  // Count a node once even when both its text and content description are identical.
+  if(match)out.add(AccessibilityNodeInfo.obtain(n));
+  for(int i=0;i<n.getChildCount()&&out.size()<=1;i++)collectMatches(n.getChild(i),wanted,out,partial);
  }
  public static boolean scrollOrSwipe(String direction){
-  // Use one consistent physical gesture for every app. Accessibility ACTION_SCROLL_FORWARD
-  // can target an unintended nested container (for example WhatsApp's status/tab carousel).
-  // A controlled swipe avoids accidentally scrolling a horizontal child when the user
-  // explicitly asked for vertical movement.
+  JarvisAccessibilityService s=instance;
+  if(s==null||direction==null)return false;
+  if("down".equals(direction)||"up".equals(direction)){
+   AccessibilityNodeInfo root=s.getRootInActiveWindow();
+   AccessibilityNodeInfo target=largestScrollable(root);
+   if(target!=null){
+    int action="down".equals(direction)
+        ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+    if(target.performAction(action))return true;
+   }
+  }
   return swipe(direction);
+ }
+ private static AccessibilityNodeInfo largestScrollable(AccessibilityNodeInfo node){
+  if(node==null||!node.isVisibleToUser())return null;
+  AccessibilityNodeInfo best=node.isScrollable()?AccessibilityNodeInfo.obtain(node):null;
+  android.graphics.Rect bestBounds=new android.graphics.Rect();
+  if(best!=null)best.getBoundsInScreen(bestBounds);
+  int bestArea=bestBounds.width()*bestBounds.height();
+  for(int i=0;i<node.getChildCount();i++){
+   AccessibilityNodeInfo candidate=largestScrollable(node.getChild(i));
+   if(candidate!=null){
+    android.graphics.Rect bounds=new android.graphics.Rect();candidate.getBoundsInScreen(bounds);
+    int area=bounds.width()*bounds.height();
+    if(area>bestArea){best=candidate;bestArea=area;}
+   }
+  }
+  return best;
  }
  private static boolean scrollNode(AccessibilityNodeInfo node,int action){
   if(node==null||!node.isVisibleToUser())return false;
