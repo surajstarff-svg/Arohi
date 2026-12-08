@@ -239,7 +239,9 @@ public class WakeListeningService extends Service {
                     @Override public void onEndOfSpeech() {}
                     @Override public void onError(int error) {
                         recognitionRunning = false;
-                        resetRecognizerAfterError();
+                        // SpeechRecognizer ends this utterance itself. Keep the recognizer
+                        // instance alive and reuse it; destroying/recreating it on every
+                        // result/error caused unnecessary microphone hand-off churn.
                         if (commandMode) {
                             scheduleRecognition(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
                                     ? 1800 : 1100);
@@ -247,7 +249,8 @@ public class WakeListeningService extends Service {
                     }
                     @Override public void onResults(android.os.Bundle results) {
                         recognitionRunning = false;
-                        resetRecognizerAfterError();
+                        // Reuse the same recognizer for the next utterance instead of
+                        // repeatedly tearing down and recreating the microphone client.
                         ArrayList<String> matches = results.getStringArrayList(
                                 SpeechRecognizer.RESULTS_RECOGNITION);
                         String spoken = matches == null || matches.isEmpty() ? ""
