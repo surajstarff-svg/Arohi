@@ -1441,7 +1441,7 @@ private Runnable listeningRestart;
     private void showAccessibilitySetup() {
         boolean enabled = isAccessibilityEnabled();
         String message = enabled
-                ? "फोन नियंत्रण अनुमति चालू है। JARVIS केवल आपके स्पष्ट कमांड और हर कार्रवाई की पुष्टि के बाद स्क्रीन पर चुना हुआ टेक्स्ट क्लिक करेगा या फोकस किए गए सामान्य टेक्स्ट बॉक्स में लिखेगा। पासवर्ड बॉक्स और भेजें/खरीदें/डिलीट जैसे बटन रोके गए हैं।"
+                ? "फोन नियंत्रण अनुमति चालू है। आपके स्पष्ट वॉइस कमांड पर JARVIS मौजूदा ऐप में दिखाई दे रहे एकदम मेल खाते विकल्प पर टैप या स्क्रीन स्वाइप कर सकता है। पासवर्ड बॉक्स और भेजें/खरीदें/डिलीट जैसे संवेदनशील बटन सुरक्षित रूप से रोके गए हैं।"
                 : "फोन नियंत्रण के लिए Android Accessibility अनुमति जरूरी है। यह संवेदनशील अनुमति है। JARVIS इसे अपने-आप चालू नहीं कर सकता। Android Settings में जाकर JARVIS को स्वयं सक्षम करें।";
         new AlertDialog.Builder(this).setTitle("JARVIS — फोन नियंत्रण").setMessage(message)
                 .setPositiveButton(enabled ? "ठीक है" : "Accessibility Settings खोलें", (d, w) -> {
