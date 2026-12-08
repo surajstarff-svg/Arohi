@@ -11,7 +11,7 @@ on:
       - "gradle.properties"
       - ".github/workflows/build-android-apk.yml"
   push:
-    branches: ["main", "jarvis-phase1-branding", "jarvis-phase1-keep-website"]
+    branches: ["main", "jarvis-phase1-branding", "jarvis-phase1-keep-website", "jarvis-phase2-team-accessibility"]
     paths:
       - "app/**"
       - "build.gradle"
