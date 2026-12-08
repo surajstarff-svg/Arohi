@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Solid AI gold A logo">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17132f"/><stop offset=".55" stop-color="#100d25"/><stop offset="1" stop-color="#090817"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff1a6"/><stop offset=".25" stop-color="#ffd96c"/><stop offset=".58" stop-color="#d99a20"/><stop offset="1" stop-color="#8c5108"/></linearGradient>
+ <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff4bf"/><stop offset="1" stop-color="#b36c0d"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#8e6b52" stop-opacity=".55"/><stop offset="1" stop-color="#17132f" stop-opacity="0"/></radialGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="8"/></filter>
+</defs>
+<rect x="4" y="4" width="504" height="504" rx="82" fill="url(#bg)" stroke="#8b713e" stroke-width="3"/>
+<ellipse cx="256" cy="260" rx="226" ry="205" fill="url(#glow)"/>
+<g fill="none" stroke="#a98943" stroke-width="2.2" opacity=".72">
+ <ellipse cx="256" cy="256" rx="211" ry="122" transform="rotate(-27 256 256)"/>
+ <ellipse cx="256" cy="256" rx="205" ry="128" transform="rotate(31 256 256)"/>
+ <ellipse cx="256" cy="256" rx="220" ry="178" transform="rotate(-70 256 256)" opacity=".65"/>
+ <ellipse cx="256" cy="256" rx="178" ry="214" transform="rotate(72 256 256)" opacity=".55"/>
+</g>
+<circle cx="66" cy="128" r="9" fill="#fff0b5"/><circle cx="447" cy="167" r="12" fill="#fff0b5"/><circle cx="74" cy="365" r="8" fill="#f7d26c"/>
+<path d="M394 42l9 27 27 9-27 9-9 27-9-27-27-9 27-9z" fill="#fff4c7"/>
+<circle cx="256" cy="256" r="157" fill="none" stroke="#d5a83e" stroke-width="3" stroke-dasharray="4 15" opacity=".7"/>
+<path d="M256 88 L118 438 L185 438 L222 338 L290 338 L327 438 L395 438 L256 88 Z" fill="#573405" opacity=".8" transform="translate(8 18)" filter="url(#shadow)"/>
+<path d="M256 91 L112 431 L179 431 L218 331 L294 331 L333 431 L400 431 Z" fill="url(#gold)" stroke="#fff0bd" stroke-width="5" stroke-linejoin="round"/>
+<path d="M256 91 L256 331 L294 331 L333 431 L400 431 Z" fill="#9c650e" opacity=".22"/>
+<path d="M256 91 L218 331 L294 331 Z" fill="#3c260d" opacity=".72"/>
+<path d="M256 91 L112 431 L179 431 L218 331 L294 331 L333 431 L400 431 Z" fill="none" stroke="url(#edge)" stroke-width="3" stroke-linejoin="round"/>
+<path d="M256 91 L256 331 L294 331 Z" fill="#f6d77c" opacity=".18"/>
+<path d="M122 446 L180 446 L220 347 L292 347 L332 446 L390 446" fill="none" stroke="#bd7a13" stroke-width="8" opacity=".8"/>
+<ellipse cx="256" cy="478" rx="128" ry="10" fill="#b58a3c" opacity=".28"/>
+</svg>
