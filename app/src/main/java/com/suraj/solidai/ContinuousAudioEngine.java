@@ -80,7 +80,7 @@ public final class ContinuousAudioEngine {
                         MODEL_BASE + "tiny-decoder.int8.onnx", 85000000L);
                 File tokens = ensureFile(dir, "tiny-tokens.txt",
                         MODEL_BASE + "tiny-tokens.txt", 750000L);
-                File vadFile = ensureFile(dir, "silero_vad.onnx", VAD_URL, 1000000L);
+                File vadFile = ensureFile(dir, "silero_vad.onnx", VAD_URL, 600000L);
 
                 main.post(() -> listener.onModelDownload("डाउनलोड पूरा — आवाज़ पहचान मॉडल लोड हो रहा है…"));
                 OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
@@ -194,8 +194,12 @@ public final class ContinuousAudioEngine {
                 }
                 output.getFD().sync();
             }
+            if (expectedBytes > 0L && temp.length() < expectedBytes) {
+                throw new Exception(name + " अधूरा डाउनलोड हुआ — "
+                        + formatMegabytes(temp.length()) + " / " + formatMegabytes(expectedBytes));
+            }
             if (temp.length() < minimumBytes) {
-                throw new Exception(name + " अधूरा डाउनलोड हुआ");
+                throw new Exception(name + " अधूरा डाउनलोड हुआ — फ़ाइल का आकार पूरा नहीं है");
             }
             if (target.exists() && !target.delete()) {
                 throw new Exception(name + " पुरानी फ़ाइल बदली नहीं जा सकी");
