@@ -46,6 +46,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     private static final int REQ_AUDIO = 41;
+    private static final int REQ_NOTIFICATIONS = 42;
     private TextView chat;
     private EditText input;
     private SpeechRecognizer recognizer;
