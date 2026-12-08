@@ -215,7 +215,7 @@ private Runnable listeningRestart;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "वॉइस सुनना रोकें", "वॉइस सुनना फिर चालू करें"};
+        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
@@ -231,18 +231,7 @@ private Runnable listeningRestart;
                         if (tts != null) tts.setLanguage(next.equals("hi-IN")
                                 ? new Locale("hi", "IN") : new Locale("en", "IN"));
                         reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
-                    } else if (which == 3) {
-                        voiceLoopEnabled = false;
-                        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
-                        listeningRestart = null;
-                        recognitionActive = false;
-                        if (recognizer != null) recognizer.cancel();
-                        status("वॉइस सुनना बंद है");
-                    } else if (which == 4) {
-                        voiceLoopEnabled = true;
-                        awaitingCommand = false;
-                        scheduleListening(250);
-                    }
+
                 }).setNegativeButton("बंद करें", null).show();
     }
 
@@ -598,6 +587,23 @@ private Runnable listeningRestart;
         showCommandEffect(raw);
         String q = raw.toLowerCase(Locale.ROOT).trim();
         addLine("आप", raw);
+
+        if (q.contains("बंद हो जाओ") || q.contains("अब बंद हो") ||
+                q.contains("सो जाओ") || q.contains("सुनना बंद") ||
+                q.contains("stop listening") || q.contains("go to sleep") ||
+                q.equals("sleep") || q.contains("shut down listening")) {
+            voiceLoopEnabled = false;
+            awaitingCommand = false;
+            if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+            listeningRestart = null;
+            recognitionActive = false;
+            if (recognizer != null) {
+                try { recognizer.cancel(); } catch (Exception ignored) {}
+            }
+            status("JARVIS स्लीप मोड में है — दोबारा शुरू करने के लिए ऐप खोलें");
+            reply("जी सर। मैं अब सुनना बंद कर रही हूँ। जब आप दोबारा ऐप खोलेंगे, मैं फिर तैयार रहूँगी।");
+            return;
+        }
 
         if (q.contains("मेरा नाम") && !q.contains("क्या") && (q.contains("याद रखना") || q.contains("याद रखो"))) {
             java.util.regex.Matcher nameMatcher =
