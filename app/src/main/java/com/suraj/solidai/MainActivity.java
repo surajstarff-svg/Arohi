@@ -77,7 +77,7 @@ private Runnable timerRunnable;
         tts = new TextToSpeech(this, this);
         buildScreen();
         if (chat.length() == 0) {
-            addLine("JARVIS", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
+            addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
     }
 
@@ -153,7 +153,7 @@ private Runnable timerRunnable;
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label("AROHI AI", 23, Color.rgb(160, 220, 255));
+        TextView title = label("JARVIS AI", 23, Color.rgb(160, 220, 255));
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setLetterSpacing(0.12f);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -325,7 +325,7 @@ private Runnable timerRunnable;
             if (recognizer != null) { recognizer.cancel(); recognizer.destroy(); }
             recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle p) { status(awaitingCommand ? "जी, अपना कमांड बताइए" : "“हे JARVIS” सुन रही हूँ"); }
+                @Override public void onReadyForSpeech(Bundle p) { status(awaitingCommand ? "जी सर, अपना कमांड बताइए" : "“JARVIS” सुन रहा हूँ"); }
                 @Override public void onBeginningOfSpeech() { status("सुन रही हूँ..."); }
                 @Override public void onRmsChanged(float r) {}
                 @Override public void onBufferReceived(byte[] b) {}
@@ -338,14 +338,13 @@ private Runnable timerRunnable;
                     String spoken = (results == null || results.isEmpty()) ? "" : results.get(0).trim();
                     String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
                     if (!awaitingCommand) {
-                        if (normalized.contains("हे JARVIS") || normalized.contains("है JARVIS")
-                                || normalized.equals("JARVIS") || normalized.contains("hey arohi")
-                                || normalized.contains("hey arohi")) {
+                        if (normalized.contains("जार्विस") || normalized.contains("जर्विस")
+                                || normalized.equals("jarvis") || normalized.contains("hey jarvis")) {
                             awaitingCommand = true;
                             status("जी, बताइए");
                             speak("जी, बताइए।");
                         } else {
-                            status("“हे JARVIS” सुन रही हूँ");
+                            status("“JARVIS” सुन रहा हूँ");
                             mainHandler.postDelayed(() -> startListening(), 500);
                         }
                     } else {
@@ -426,7 +425,7 @@ private Runnable timerRunnable;
     private String smallTalkAnswer(String text) {
         String n = text.toLowerCase(Locale.ROOT).trim();
         if (n.matches(".*(तुम्हारा नाम|आपका नाम|तुम कौन|आप कौन|who are you).*")) {
-            return "मेरा नाम JARVIS है। मैं आपकी स्मार्ट हिंदी AI असिस्टेंट हूँ।";
+            return "मेरा नाम JARVIS है। मैं आपका स्मार्ट हिंदी AI असिस्टेंट हूँ।";
         }
         if (n.matches(".*(कैसी हो|कैसे हो|कैसी हैं|how are you).*")) {
             return "मैं ठीक हूँ। बताइए, मैं आपकी क्या मदद करूँ?";
