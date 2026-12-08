@@ -33,6 +33,7 @@ public class WakeListeningService extends Service {
     private boolean backgroundListening = false;
     private boolean recognitionRunning = false;
     private boolean wakeNotificationShown = false;
+    private boolean assistantSessionRequested = false;
     private Runnable restartRunnable;
 
     @Override public void onCreate() {
@@ -69,6 +70,7 @@ public class WakeListeningService extends Service {
             if (hasMicrophonePermission() && SpeechRecognizer.isRecognitionAvailable(this)) {
                 backgroundListening = true;
                 wakeNotificationShown = false;
+                assistantSessionRequested = false;
                 updateNotification(false);
                 scheduleRecognition(350);
             } else {
@@ -102,7 +104,7 @@ public class WakeListeningService extends Service {
         builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle(woke ? "JARVIS ने आपको सुन लिया" : "JARVIS voice mode active")
                 .setContentText(woke
-                        ? "टैप करें, फिर अपना कमांड बोलें"
+                        ? (assistantSessionRequested ? "JARVIS कमांड लेने के लिए खुल रहा है" : "टैप करें, फिर अपना कमांड बोलें")
                         : (backgroundListening ? "बैकग्राउंड में केवल wake word सुन रहा है" : "ऐप खुला होने पर आवाज़ सुनता है"))
                 .setContentIntent(contentIntent)
                 .setOngoing(true)
@@ -152,8 +154,9 @@ public class WakeListeningService extends Service {
                                 || spoken.contains("जर्विस") || spoken.contains("हे जार्विस");
                         if (wake && backgroundListening) {
                             wakeNotificationShown = true;
-                            updateNotification(true);
                             stopBackgroundRecognition();
+                            assistantSessionRequested = JarvisVoiceInteractionService.requestSession(spoken);
+                            updateNotification(true);
                         } else {
                             scheduleRecognition(300);
                         }
