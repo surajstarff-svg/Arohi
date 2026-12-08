@@ -69,6 +69,9 @@ private JSONArray aiHistory = new JSONArray();
 private boolean waitingForAI = false;
 
 private Runnable timerRunnable;
+private boolean recognitionActive = false;
+private boolean isSpeaking = false;
+private Runnable listeningRestart;
 
 
     @Override public void onCreate(Bundle state) {
@@ -230,12 +233,15 @@ private Runnable timerRunnable;
                         reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
                     } else if (which == 3) {
                         voiceLoopEnabled = false;
+                        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+                        listeningRestart = null;
+                        recognitionActive = false;
                         if (recognizer != null) recognizer.cancel();
                         status("वॉइस सुनना बंद है");
                     } else if (which == 4) {
                         voiceLoopEnabled = true;
                         awaitingCommand = false;
-                        startListening();
+                        scheduleListening(250);
                     }
                 }).setNegativeButton("बंद करें", null).show();
     }
@@ -304,16 +310,19 @@ private Runnable timerRunnable;
     private void speak(String text) {
         if (ttsReady) {
             String id = "arohi_" + (++utteranceCounter);
+            isSpeaking = true;
             tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
                 @Override public void onStart(String utteranceId) {}
                 @Override public void onDone(String utteranceId) {
-                    mainHandler.postDelayed(() -> {
-                        if (voiceLoopEnabled && !isFinishing()) startListening();
-                    }, 450);
+                    mainHandler.post(() -> {
+                        isSpeaking = false;
+                        scheduleListening(650);
+                    });
                 }
                 @Override public void onError(String utteranceId) {
                     mainHandler.post(() -> {
-                        if (voiceLoopEnabled && !isFinishing()) startListening();
+                        isSpeaking = false;
+                        scheduleListening(650);
                     });
                 }
             });
@@ -321,8 +330,18 @@ private Runnable timerRunnable;
         }
     }
 
+    private void scheduleListening(long delayMs) {
+        if (!voiceLoopEnabled || isFinishing() || isSpeaking) return;
+        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+        listeningRestart = () -> {
+            listeningRestart = null;
+            startListening();
+        };
+        mainHandler.postDelayed(listeningRestart, delayMs);
+    }
+
     private void startListening() {
-        if (!voiceLoopEnabled || isFinishing()) return;
+        if (!voiceLoopEnabled || isFinishing() || isSpeaking || recognitionActive) return;
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             status("इस फोन में Speech Recognition उपलब्ध नहीं है");
             return;
@@ -332,40 +351,46 @@ private Runnable timerRunnable;
             return;
         }
         try {
-            if (recognizer != null) { recognizer.cancel(); recognizer.destroy(); }
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-            recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle p) { status(awaitingCommand ? "जी सर, अपना कमांड बताइए" : "“JARVIS” सुन रहा हूँ"); }
-                @Override public void onBeginningOfSpeech() { status("सुन रही हूँ..."); }
-                @Override public void onRmsChanged(float r) {}
-                @Override public void onBufferReceived(byte[] b) {}
-                @Override public void onEndOfSpeech() { status("समझ रही हूँ..."); }
-                @Override public void onError(int e) {
-                    if (voiceLoopEnabled) mainHandler.postDelayed(() -> startListening(), 1200);
-                }
-                @Override public void onResults(Bundle b) {
-                    ArrayList<String> results = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String spoken = (results == null || results.isEmpty()) ? "" : results.get(0).trim();
-                    String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
-                    if (!awaitingCommand) {
-                        if (normalized.contains("जार्विस") || normalized.contains("जर्विस")
-                                || normalized.equals("jarvis") || normalized.contains("hey jarvis")) {
-                            awaitingCommand = true;
-                            status("जी, बताइए");
-                            speak("जी, बताइए।");
-                        } else {
-                            status("“JARVIS” सुन रहा हूँ");
-                            mainHandler.postDelayed(() -> startListening(), 500);
-                        }
-                    } else {
-                        awaitingCommand = false;
-                        if (!spoken.isEmpty()) handleCommand(spoken);
-                        else mainHandler.postDelayed(() -> startListening(), 500);
+            if (recognizer == null) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                recognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle p) {
+                        recognitionActive = true;
+                        status(awaitingCommand ? "जी सर, अपना कमांड बताइए" : "“JARVIS” सुन रहा हूँ");
                     }
-                }
-                @Override public void onPartialResults(Bundle b) {}
-                @Override public void onEvent(int t, Bundle p) {}
-            });
+                    @Override public void onBeginningOfSpeech() { status("सुन रही हूँ..."); }
+                    @Override public void onRmsChanged(float r) {}
+                    @Override public void onBufferReceived(byte[] b) {}
+                    @Override public void onEndOfSpeech() { status("समझ रही हूँ..."); }
+                    @Override public void onError(int e) {
+                        recognitionActive = false;
+                        if (voiceLoopEnabled) scheduleListening(e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1400 : 850);
+                    }
+                    @Override public void onResults(Bundle b) {
+                        recognitionActive = false;
+                        ArrayList<String> results = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        String spoken = (results == null || results.isEmpty()) ? "" : results.get(0).trim();
+                        String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
+                        if (!awaitingCommand) {
+                            if (normalized.contains("जार्विस") || normalized.contains("जर्विस")
+                                    || normalized.equals("jarvis") || normalized.contains("hey jarvis")) {
+                                awaitingCommand = true;
+                                status("जी, बताइए");
+                                speak("जी, बताइए।");
+                            } else {
+                                status("“JARVIS” सुन रहा हूँ");
+                                scheduleListening(500);
+                            }
+                        } else {
+                            awaitingCommand = false;
+                            if (!spoken.isEmpty()) handleCommand(spoken);
+                            scheduleListening(700);
+                        }
+                    }
+                    @Override public void onPartialResults(Bundle b) {}
+                    @Override public void onEvent(int t, Bundle p) {}
+                });
+            }
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             String voiceLanguage = prefs.getString("voice_language", "hi-IN");
@@ -373,9 +398,11 @@ private Runnable timerRunnable;
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLanguage);
             i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
             i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            recognitionActive = true;
             recognizer.startListening(i);
         } catch (Exception ex) {
-            mainHandler.postDelayed(() -> startListening(), 1500);
+            recognitionActive = false;
+            scheduleListening(1500);
         }
     }
 
@@ -891,7 +918,11 @@ private String sendToAI(String question) throws Exception {
 
     @Override protected void onDestroy() {
         if (timerRunnable != null) mainHandler.removeCallbacks(timerRunnable);
-        if (recognizer != null) recognizer.destroy();
+        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) {}
+            recognizer.destroy();
+        }
         if (tts != null) tts.shutdown();
         networkExecutor.shutdownNow();
         super.onDestroy();
