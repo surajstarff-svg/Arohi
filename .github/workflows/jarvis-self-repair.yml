@@ -6,7 +6,7 @@ on:
       source_branch:
         description: Branch containing the Android source to inspect
         required: true
-        default: jarvis-phase3-self-repair-background-voice
+        default: main
         type: string
       problem:
         description: Describe the bug and expected behavior
