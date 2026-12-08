@@ -786,10 +786,65 @@ private Runnable listeningRestart;
         return false;
     }
 
+    // Safe self-diagnostics and recovery: repairs only this app's own listening state.
+    private boolean handleSelfMaintenanceCommand(String q) {
+        boolean repair = q.contains("खुद को ठीक") || q.contains("अपना सिस्टम ठीक")
+                || q.contains("self repair") || q.contains("repair yourself")
+                || q.contains("सिस्टम सुधार");
+        boolean check = q.contains("सिस्टम जाँच") || q.contains("सिस्टम जांच")
+                || q.contains("अपनी स्थिति बताओ") || q.contains("self check")
+                || q.contains("system check") || q.contains("डायग्नोस्टिक");
+        if (!repair && !check) return false;
+
+        if (repair) {
+            voiceLoopEnabled = true;
+            awaitingCommand = false;
+            if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+            listeningRestart = null;
+            recognitionActive = false;
+            if (recognizer != null) {
+                try { recognizer.cancel(); } catch (Exception ignored) {}
+                try { recognizer.destroy(); } catch (Exception ignored) {}
+                recognizer = null;
+            }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                status("माइक्रोफोन अनुमति चाहिए");
+                reply("मैंने अपनी वॉइस प्रक्रिया रीसेट कर दी है। माइक्रोफोन अनुमति अभी नहीं मिली है, इसलिए आवाज़ शुरू करने से पहले अनुमति माँगूँगी।");
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                return true;
+            }
+            try {
+                stopVoiceService();
+                startVoiceService();
+                status("JARVIS अपना सिस्टम जाँचकर फिर शुरू कर रहा है");
+                scheduleListening(900);
+                reply("मैंने अपनी सुनने की प्रक्रिया रीसेट की है और सुरक्षित रिकवरी शुरू कर दी है।");
+            } catch (Exception e) {
+                status("रिकवरी पूरी नहीं हो सकी");
+                reply("मैं इस हिस्से को अपने-आप ठीक नहीं कर पाई। कृपया ऐप बंद करके दोबारा खोलें।");
+            }
+            return true;
+        }
+
+        boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean speech = SpeechRecognizer.isRecognitionAvailable(this);
+        boolean voice = ttsReady;
+        String report = "JARVIS सिस्टम जाँच:\\n"
+                + "माइक्रोफोन अनुमति: " + (mic ? "उपलब्ध" : "नहीं मिली") + "\\n"
+                + "Speech Recognition: " + (speech ? "उपलब्ध" : "उपलब्ध नहीं") + "\\n"
+                + "बोलने की सेवा (TTS): " + (voice ? "तैयार" : "तैयार नहीं") + "\\n"
+                + "वॉइस लूप: " + (voiceLoopEnabled ? "चालू" : "स्लीप मोड");
+        status("सिस्टम जाँच पूरी");
+        reply(report);
+        return true;
+    }
+
     private void handleCommand(String raw) {
         showCommandEffect(raw);
         String q = raw.toLowerCase(Locale.ROOT).trim();
-        addLine("आप", raw);
+        addLine("आप", raw);\n\n        if (handleSelfMaintenanceCommand(q)) return;
 
         if (q.contains("बंद हो जाओ") || q.contains("अब बंद हो") ||
                 q.contains("सो जाओ") || q.contains("सुनना बंद") ||
