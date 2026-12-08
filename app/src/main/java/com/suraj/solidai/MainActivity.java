@@ -741,6 +741,15 @@ private Runnable listeningRestart;
                 .trim();
     }
 
+    private boolean isRestrictedAppName(String label, String packageName) {
+        String text = (label + " " + packageName).toLowerCase(Locale.ROOT);
+        // Keep the voice launcher away from clearly age-restricted app categories.
+        String blocked = "(^|[^a-z0-9])(casino|gambling|poker|slots|adult|porn|xxx|vape|cigarette|tobacco|liquor|alcohol|cannabis|marijuana|weed|steroid)([^a-z0-9]|$)";
+        if (text.matches("(?s).*" + blocked + ".*")) return true;
+        return text.contains("जुआ") || text.contains("शराब") || text.contains("नशा")
+                || text.contains("अश्लील") || text.contains("वयस्क");
+    }
+
     private boolean handleGenericAppLaunch(String raw) {
         String lower = raw.toLowerCase(Locale.ROOT);
         boolean isOpenRequest = lower.matches(".*(खोल|ओपन|open|launch|start|चालू करो|शुरू करो).*");
@@ -779,6 +788,7 @@ private Runnable listeningRestart;
             String packageName = info.activityInfo.packageName;
             if (matchedPackages.contains(packageName)) continue;
             String label = info.loadLabel(getPackageManager()).toString();
+            if (isRestrictedAppName(label, packageName)) continue;
             String shortPackage = packageName.substring(packageName.lastIndexOf('.') + 1)
                     .replace("_", "");
             String normalizedLabel = normalizeAppName(label);
