@@ -208,15 +208,19 @@ public class WakeListeningService extends Service {
                 updateNotification(false);
             }
             @Override public void onModelDownload(String message) {
-                latestReply = "JARVIS तैयार हो रहा है…";
-                broadcast(ACTION_STATUS, "JARVIS तैयार हो रहा है…");
+                latestReply = message;
+                broadcast(ACTION_STATUS, message);
                 updateNotification(false);
             }
             @Override public void onTranscript(String text) {
                 handleTranscript(text);
             }
             @Override public void onError(String message) {
-                latestReply = "JARVIS तैयार हो रहा है…";
+                String visible = message == null || message.trim().isEmpty()
+                        ? "JARVIS शुरू नहीं हो पाया।" : "शुरू होने में रुकावट: " + message;
+                latestReply = visible;
+                broadcast(ACTION_STATUS, visible);
+                updateNotification(false);
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED) {
                     backgroundListening = false;
@@ -232,6 +236,9 @@ public class WakeListeningService extends Service {
 
     private void scheduleEngineRetry() {
         if (!backgroundListening || engineRetry != null) return;
+        latestReply = "माइक्रोफोन/मॉडल शुरू नहीं हुआ — 5 सेकंड में दोबारा कोशिश होगी…";
+        broadcast(ACTION_STATUS, latestReply);
+        updateNotification(false);
         engineRetry = () -> {
             engineRetry = null;
             stopAudioEngine();
