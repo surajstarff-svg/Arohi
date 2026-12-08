@@ -958,6 +958,7 @@ private Runnable listeningRestart;
                 q.contains("stop listening") || q.contains("go to sleep") ||
                 q.equals("sleep") || q.contains("shut down listening")) {
             voiceLoopEnabled = false;
+            prefs.edit().putBoolean("voice_enabled", false).apply();
             awaitingCommand = false;
             if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
             listeningRestart = null;
@@ -965,8 +966,10 @@ private Runnable listeningRestart;
             if (recognizer != null) {
                 try { recognizer.cancel(); } catch (Exception ignored) {}
             }
-            status("JARVIS स्लीप मोड में है — दोबारा शुरू करने के लिए ऐप खोलें");
-            reply("जी सर। मैं अब सुनना बंद कर रही हूँ। जब आप दोबारा ऐप खोलेंगे, मैं फिर तैयार रहूँगी।");
+            stopVoiceService();
+            status("JARVIS स्लीप मोड में है");
+            addLine("JARVIS", "जी सर। मैंने सुनना बंद कर दिया है।");
+            if (ttsReady) tts.speak("जी सर। मैंने सुनना बंद कर दिया है।", TextToSpeech.QUEUE_FLUSH, null, "jarvis_sleep_ack");
             return;
         }
 
