@@ -261,7 +261,9 @@ private Runnable listeningRestart;
                         showAccessibilitySetup();
                     } else if (which == 5) {
                         voiceLoopEnabled = true;
-                        prefs.edit().putBoolean("voice_enabled", true).apply();
+                        awaitingCommand = false;
+                        prefs.edit().putBoolean("voice_enabled", true)
+                                .putBoolean("continuous_command_mode", false).apply();
                         startVoiceService();
                         scheduleListening(400);
                         reply("वॉइस मोड चालू कर दिया है। बैकग्राउंड में सुनने के लिए ऐप को केवल बैकग्राउंड में जाने दें, Force Stop न करें।");
@@ -467,6 +469,7 @@ private Runnable listeningRestart;
     private void consumeAssistantIntent(Intent intent) {
         if (intent == null || !intent.getBooleanExtra("jarvis_wake_detected", false)) return;
         awaitingCommand = true;
+        prefs.edit().putBoolean("continuous_command_mode", true).apply();
         intent.removeExtra("jarvis_wake_detected");
         String initialCommand = intent.getStringExtra("jarvis_initial_command");
         intent.removeExtra("jarvis_initial_command");
@@ -508,7 +511,9 @@ private Runnable listeningRestart;
                 recognizer = null;
             }
             recognitionActive = false;
-            setBackgroundWakeListening(true);
+            // Do not start background recognition while TTS is still speaking.
+            // speak() will hand microphone ownership back when playback finishes.
+            if (!isSpeaking) setBackgroundWakeListening(true);
         }
     }
 
@@ -547,8 +552,20 @@ private Runnable listeningRestart;
                             if (normalized.contains("जार्विस") || normalized.contains("जर्विस")
                                     || normalized.equals("jarvis") || normalized.contains("hey jarvis")) {
                                 awaitingCommand = true;
-                                status("जी, बताइए");
-                                speak("जी, बताइए।");
+                                prefs.edit().putBoolean("continuous_command_mode", true).apply();
+                                String firstCommand = spoken
+                                        .replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
+                                        .replace("हे जार्विस", " ")
+                                        .replace("जार्विस", " ")
+                                        .replace("जर्विस", " ")
+                                        .replaceAll("^[\\s,，:;.!?।-]+|[\\s,，:;.!?।-]+$", "")
+                                        .trim();
+                                if (!firstCommand.isEmpty()) {
+                                    handleCommand(firstCommand);
+                                } else {
+                                    status("जी, बताइए");
+                                    speak("जी, बताइए।");
+                                }
                             } else {
                                 status("“JARVIS” सुन रहा हूँ");
                                 scheduleListening(500);
@@ -1009,7 +1026,8 @@ private Runnable listeningRestart;
                 q.contains("stop listening") || q.contains("go to sleep") ||
                 q.equals("sleep") || q.contains("shut down listening")) {
             voiceLoopEnabled = false;
-            prefs.edit().putBoolean("voice_enabled", false).apply();
+            prefs.edit().putBoolean("voice_enabled", false)
+                    .putBoolean("continuous_command_mode", false).apply();
             awaitingCommand = false;
             if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
             listeningRestart = null;
