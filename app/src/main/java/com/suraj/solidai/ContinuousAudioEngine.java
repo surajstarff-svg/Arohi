@@ -156,6 +156,17 @@ public final class ContinuousAudioEngine {
                 connection.setRequestProperty("Range", "bytes=" + existingBytes + "-");
             }
             int code = connection.getResponseCode();
+            // HTTP 416 means the saved partial-file offset is outside the
+            // server's current representation. Discard that stale partial
+            // file and make one clean request from byte zero.
+            if (code == 416 && existingBytes > 0L) {
+                connection.disconnect();
+                connection = null;
+                if (temp.exists() && !temp.delete()) {
+                    throw new Exception("पुरानी अधूरी मॉडल फ़ाइल हटाई नहीं जा सकी");
+                }
+                return ensureFile(dir, name, url, minimumBytes);
+            }
             if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
                 throw new Exception("मॉडल डाउनलोड HTTP " + code);
             }
