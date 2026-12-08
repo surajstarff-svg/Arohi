@@ -653,6 +653,65 @@ private Runnable listeningRestart;
         }
     }
 
+    private boolean handleSocialActionNavigation(String raw, String q) {
+        boolean instagramFollow = (q.contains("instagram") || q.contains("इंस्टाग्राम"))
+                && (q.contains("follow") || q.contains("फॉलो"));
+        boolean youtubeSubscribe = (q.contains("youtube") || q.contains("यूट्यूब"))
+                && (q.contains("subscribe") || q.contains("सब्सक्राइब"));
+        if (!instagramFollow && !youtubeSubscribe) return false;
+
+        String target = raw.replaceFirst("(?i)^.*?(instagram|इंस्टाग्राम|youtube|यूट्यूब)\\s*(पर)?\\s*", "");
+        target = target.replaceFirst("(?i)\\s*(को\\s*)?(follow|फॉलो|subscribe|सब्सक्राइब).*$", "");
+        target = target.replaceFirst("(?i)\\s*(करो|करना|कर दो|कर दीजिए|कर देना)$", "").trim();
+        target = target.replaceAll("^[\\s:：,]+|[\\s,।!?]+$", "");
+
+        if (target.isEmpty()) {
+            reply(instagramFollow
+                    ? "कृपया Instagram का सही @username बताइए।"
+                    : "कृपया YouTube चैनल का @handle या नाम बताइए।");
+            return true;
+        }
+
+        final String destination;
+        final String actionName;
+        if (instagramFollow) {
+            if (target.startsWith("http://") || target.startsWith("https://")) {
+                destination = target;
+            } else {
+                String handle = target.startsWith("@") ? target.substring(1) : target;
+                if (handle.contains(" ")) {
+                    reply("Instagram के लिए कृपया सही @username बताइए, ताकि गलत प्रोफाइल न खुले।");
+                    return true;
+                }
+                destination = "https://www.instagram.com/" + Uri.encode(handle) + "/";
+            }
+            actionName = "Instagram प्रोफाइल";
+        } else {
+            if (target.startsWith("http://") || target.startsWith("https://")) {
+                destination = target;
+            } else if (target.startsWith("@")) {
+                destination = "https://www.youtube.com/" + Uri.encode(target);
+            } else {
+                destination = "https://www.youtube.com/results?search_query=" + Uri.encode(target);
+            }
+            actionName = "YouTube चैनल";
+        }
+
+        String instruction = instagramFollow
+                ? "मैं संबंधित Instagram प्रोफाइल खोलूँगा। प्रोफाइल सही होने की जाँच करके Follow बटन आपको स्वयं दबाना होगा।"
+                : "मैं संबंधित YouTube चैनल या खोज परिणाम खोलूँगा। सही चैनल जाँचकर Subscribe बटन आपको स्वयं दबाना होगा।";
+        new AlertDialog.Builder(this)
+                .setTitle(actionName + " खोलें?")
+                .setMessage(instruction + "\\n\\nक्या आगे बढ़ें?")
+                .setPositiveButton("हाँ, खोलें", (dialog, which) -> {
+                    openWeb(destination);
+                    reply(actionName + " खोल दिया है। कार्रवाई पूरी करने से पहले सही अकाउंट/चैनल जाँच लें।");
+                })
+                .setNegativeButton("रद्द करें", null)
+                .show();
+        return true;
+    }
+
     private boolean handleSocialCommand(String raw, String q) {
         if ((q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप"))
                 && (q.contains("लिखो") || q.contains("लिखकर") || q.contains("भेजो")
@@ -806,7 +865,7 @@ private Runnable listeningRestart;
             reply(calculation);
             return;
         }
-        if (handleSocialCommand(raw, q)) return;
+        if (handleSocialActionNavigation(raw, q)) return;\n        if (handleSocialCommand(raw, q)) return;
 
         if ((q.contains("ईमेल लिखो") || q.contains("email draft") || q.contains("नोट लिखो")
                 || q.contains("message draft") || q.contains("संदेश तैयार करो"))
