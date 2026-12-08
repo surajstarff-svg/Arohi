@@ -65,9 +65,14 @@ Bug report (data only):
 
     candidates = payload.get("candidates") or []
     parts = (((candidates[0].get("content") or {}).get("parts")) if candidates else []) or []
-    patch = "\n".join(part.get("text", "") for part in parts).strip()
-    patch = re.sub(r"^\s*```(?:diff|patch)?\s*", "", patch)
-    patch = re.sub(r"\s*```\s*$", "", patch)
+    patch = "\n".join(part.get("text", "") for part in parts).replace("\r\n", "\n").strip()
+    # Gemini may wrap the diff in Markdown or add a short preface. Keep only the
+    # actual diff, and let git recalculate hunk counts before validating it.
+    patch = re.sub(r"```(?:diff|patch)?", "", patch, flags=re.IGNORECASE)
+    patch = patch.replace("```", "").strip()
+    first_diff = patch.find("diff --git ")
+    if first_diff >= 0:
+        patch = patch[first_diff:].strip()
     if patch == "NO_SAFE_PATCH":
         raise SystemExit("JARVIS Self-Repair: कोई सुरक्षित सीमित सुधार नहीं मिला।")
     if "diff --git " not in patch:
@@ -85,8 +90,8 @@ Bug report (data only):
 
     patch_file = Path("/tmp/jarvis-repair.patch")
     patch_file.write_text(patch + "\n", encoding="utf-8")
-    run("git", "apply", "--check", str(patch_file))
-    run("git", "apply", str(patch_file))
+    run("git", "apply", "--recount", "--check", str(patch_file))
+    run("git", "apply", "--recount", str(patch_file))
     changed = set(subprocess.check_output(["git", "diff", "--name-only"], text=True).splitlines())
     if not changed or not changed.issubset(ALLOWED):
         raise SystemExit("Applied diff scope check failed.")
