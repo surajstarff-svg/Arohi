@@ -534,14 +534,25 @@ private Runnable listeningRestart;
 
     private void openApp(String packageName, String appName, String fallbackUrl) {
         try {
+            // Package visibility is declared in AndroidManifest.xml so installed apps
+            // can be found instead of sending the user to the app's public website.
             Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(launch);
-            } else {
+                reply(appName + " खोल रहा हूँ।");
+                return;
+            }
+
+            // Only offer the Play Store when the requested app is genuinely unavailable.
+            try {
+                Intent store = new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("market://details?id=" + Uri.encode(packageName)));
+                startActivity(store);
+            } catch (Exception storeError) {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
             }
-            reply(appName + " खोल रहा हूँ।");
+            reply(appName + " इस फोन में नहीं मिला। डाउनलोड पेज खोल रहा हूँ।");
         } catch (Exception e) {
             Toast.makeText(this, appName + " नहीं खुल सका।", Toast.LENGTH_SHORT).show();
             reply(appName + " नहीं खुल सका।");
