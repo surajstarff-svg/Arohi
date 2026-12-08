@@ -756,6 +756,13 @@ private Runnable listeningRestart;
                 .replaceAll("(मुझे|मेरे लिए|कृपया|जरा|एक बार|फोन में|मोबाइल में|मेरे मोबाइल में|मेरे फोन में|ऐप|एप्लिकेशन|को)", " ")
                 .replaceAll("[!?।,.]+", " ").trim();
         String wanted = normalizeAppName(target);
+        if (wanted.equals("व्हाट्सएप") || wanted.equals("व्हाट्सअप")) wanted = "whatsapp";
+        else if (wanted.equals("इंस्टाग्राम")) wanted = "instagram";
+        else if (wanted.equals("फेसबुक")) wanted = "facebook";
+        else if (wanted.equals("यूट्यूब")) wanted = "youtube";
+        else if (wanted.equals("जीमेल")) wanted = "gmail";
+        else if (wanted.equals("कैलकुलेटर")) wanted = "calculator";
+        else if (wanted.equals("क्रोम")) wanted = "chrome";
         if (wanted.isEmpty()) {
             reply("कौन-सा ऐप खोलना है, उसका नाम बताइए।");
             return true;
@@ -1111,6 +1118,7 @@ private Runnable listeningRestart;
             reply(calculation);
             return;
         }
+        if (handleGenericAppLaunch(raw)) return;
         if (handleSocialActionNavigation(raw, q)) return;
         if (handleSocialCommand(raw, q)) return;
 
@@ -1183,7 +1191,6 @@ private Runnable listeningRestart;
             return;
         }
         if (handleAccessibilityCommand(raw, q)) return;
-        if (handleGenericAppLaunch(raw)) return;
         askAI(raw);
     }
 
