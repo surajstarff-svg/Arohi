@@ -850,6 +850,14 @@ private Runnable listeningRestart;
             return true;
         }
 
+        // Resolve WhatsApp directly first. MIUI may omit some launcher activities
+        // from a generic launcher query even when the app is installed.
+        if (wanted.equals("whatsapp")) {
+            openInstalledApp(new String[]{"com.whatsapp", "com.whatsapp.w4b"},
+                    "WhatsApp", "https://www.whatsapp.com/");
+            return true;
+        }
+
         Intent query = new Intent(Intent.ACTION_MAIN);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> installed = getPackageManager().queryIntentActivities(query, 0);
