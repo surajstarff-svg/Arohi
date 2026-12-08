@@ -464,12 +464,27 @@ private Runnable listeningRestart;
         stopService(new Intent(this, WakeListeningService.class));
     }
 
+    private void consumeAssistantIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra("jarvis_wake_detected", false)) return;
+        awaitingCommand = true;
+        intent.removeExtra("jarvis_wake_detected");
+        String initialCommand = intent.getStringExtra("jarvis_initial_command");
+        intent.removeExtra("jarvis_initial_command");
+        status("JARVIS ने आपको सुन लिया।");
+        if (initialCommand != null && !initialCommand.trim().isEmpty()) {
+            String command = initialCommand.trim();
+            mainHandler.postDelayed(() -> {
+                if (voiceLoopEnabled && !isFinishing()) handleCommand(command);
+            }, 300);
+        } else {
+            status("जी सर, अब अपना कमांड बताइए।");
+        }
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent != null && intent.getBooleanExtra("jarvis_wake_detected", false)) {
-            awaitingCommand = true;
-        }
+        if (voiceLoopEnabled) consumeAssistantIntent(intent);
     }
 
     @Override protected void onResume() {
@@ -477,11 +492,7 @@ private Runnable listeningRestart;
         activityResumed = true;
         if (!voiceLoopEnabled) return;
         setBackgroundWakeListening(false);
-        if (getIntent() != null && getIntent().getBooleanExtra("jarvis_wake_detected", false)) {
-            awaitingCommand = true;
-            getIntent().removeExtra("jarvis_wake_detected");
-            status("JARVIS ने आपको सुन लिया। अब अपना कमांड बताइए।");
-        }
+        consumeAssistantIntent(getIntent());
         if (recognizer != null && !recognitionActive && !isSpeaking) scheduleListening(500);
         else if (recognizer == null) scheduleListening(500);
     }
