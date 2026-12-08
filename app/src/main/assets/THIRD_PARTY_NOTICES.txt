@@ -1,0 +1,14 @@
+JARVIS AI — Third-party notices
+
+Wake-word engine:
+openwakeword-android by msnilsen
+Repository: https://github.com/msnilsen/openwakeword-android
+Engine code license: Apache License 2.0
+
+Pre-trained "Hey Jarvis" wake-word model:
+openWakeWord "Hey Jarvis" model
+Model license: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+License information: https://creativecommons.org/licenses/by-nc-sa/4.0/
+Model project: https://github.com/dscripka/openWakeWord
+
+The pre-trained wake-word model is subject to its own license, separate from the Android library code. This model license includes non-commercial and share-alike conditions. Review the license before redistributing or using the model in a commercial product.
