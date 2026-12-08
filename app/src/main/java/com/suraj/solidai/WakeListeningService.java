@@ -16,6 +16,16 @@ import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import org.json.JSONObject;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.BufferedReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import com.openwakeword.OpenWakeWord;
 
@@ -35,6 +45,11 @@ public class WakeListeningService extends Service {
     private static final String CHANNEL_ID = "jarvis_voice_session";
     private static final int NOTIFICATION_ID = 4102;
     private static final float WAKE_THRESHOLD = 0.45f;
+    private static final String AI_API_URL = "https://solid-ai-api.surajstarff.workers.dev/api/chat";
+    private final ExecutorService answerExecutor = Executors.newSingleThreadExecutor();
+    private TextToSpeech backgroundTts;
+    private boolean ttsReady = false;
+    private volatile String latestReply = "Hey JARVIS wake word सुन रहा है";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
@@ -49,6 +64,12 @@ public class WakeListeningService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        backgroundTts = new TextToSpeech(getApplicationContext(), status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int result = backgroundTts.setLanguage(new Locale("hi", "IN"));
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED;
+            }
+        });
         createChannel();
         startForeground(NOTIFICATION_ID, buildNotification(false));
     }
@@ -141,7 +162,7 @@ public class WakeListeningService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle(woke ? "JARVIS सक्रिय हो गया" : "JARVIS voice mode")
-                .setContentText(state)
+                .setContentText(latestReply.isEmpty() ? state : latestReply)
                 .setContentIntent(contentIntent)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_SERVICE);
@@ -281,28 +302,20 @@ public class WakeListeningService extends Service {
                         String clickTarget = extractClickTarget(spoken);
                         if (backgroundListening && commandMode && gesture != null) {
                             boolean performed = JarvisAccessibilityService.scrollOrSwipe(gesture);
-                            updateNotification(false);
-                            scheduleRecognition(performed ? 650 : 1100);
+                            deliverReply(performed ? "स्क्रॉल कर दिया।" : "स्क्रॉल नहीं हो सका। सक्रिय ऐप की स्क्रीन या Accessibility अनुमति जाँचें।");
+                            scheduleRecognition(performed ? 900 : 1300);
                         } else if (backgroundListening && commandMode && clickTarget != null) {
                             // Tap the currently visible app directly. Do not open JARVIS
                             // over WhatsApp first, or the accessibility target would change.
                             boolean performed = JarvisAccessibilityService.clickVisibleText(clickTarget);
                             wakeNotificationShown = false;
-                            updateNotification(false);
-                            scheduleRecognition(performed ? 700 : 1200);
+                            deliverReply(performed ? clickTarget + " पर टैप कर दिया।" : clickTarget + " नाम का क्लिक करने योग्य विकल्प स्क्रीन पर नहीं मिला।");
+                            scheduleRecognition(performed ? 900 : 1300);
                         } else if (backgroundListening && commandMode && !spoken.isEmpty()) {
-                            // The existing VoiceInteraction flow routes normal commands
-                            // into JARVIS. When MainActivity moves back to background,
-                            // this service resumes command mode from SharedPreferences.
+                            // Keep the current app in front: answer questions from this service.
                             wakeNotificationShown = true;
                             stopBackgroundRecognition();
-                            assistantSessionRequested =
-                                    JarvisVoiceInteractionService.requestSession(spoken);
-                            updateNotification(true);
-                            if (!assistantSessionRequested) {
-                                wakeNotificationShown = false;
-                                scheduleRecognition(1200);
-                            }
+                            answerInBackground(spoken);
                         } else if (backgroundListening && commandMode) {
                             scheduleRecognition(700);
                         }
@@ -327,6 +340,59 @@ public class WakeListeningService extends Service {
             recognitionRunning = false;
             scheduleRecognition(1500);
         }
+    }
+
+    private void deliverReply(String message) {
+        latestReply = message;
+        updateNotification(false);
+        if (ttsReady && backgroundTts != null) {
+            backgroundTts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply_" + System.currentTimeMillis());
+        }
+    }
+
+    private void answerInBackground(String question) {
+        latestReply = "JARVIS जवाब तैयार कर रहा है…";
+        updateNotification(true);
+        answerExecutor.execute(() -> {
+            String answer;
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(AI_API_URL).openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(30000);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                JSONObject payload = new JSONObject();
+                payload.put("message", "आप JARVIS हैं। उपयोगकर्ता के सवाल का सीधा, संक्षिप्त और हिंदी-प्रथम जवाब दें: " + question);
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(payload.toString().getBytes("UTF-8"));
+                }
+                int code = connection.getResponseCode();
+                InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+                if (stream == null) throw new Exception("सर्वर से जवाब नहीं मिला");
+                StringBuilder response = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) response.append(line);
+                }
+                JSONObject result = new JSONObject(response.toString());
+                answer = code >= 200 && code < 300 && result.optBoolean("ok", false)
+                        ? result.optString("reply", "").trim()
+                        : "अभी जवाब नहीं मिल पाया। इंटरनेट या AI सर्वर जाँचें।";
+                if (answer.isEmpty()) answer = "मुझे अभी कोई जवाब नहीं मिला।";
+            } catch (Exception error) {
+                answer = "अभी AI से जवाब नहीं मिल पाया। इंटरनेट कनेक्शन जाँचें।";
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final String finalAnswer = answer;
+            handler.post(() -> {
+                wakeNotificationShown = false;
+                deliverReply(finalAnswer);
+                if (backgroundListening && commandMode) scheduleRecognition(1600);
+            });
+        });
     }
 
     private String detectSwipeDirection(String spoken) {
@@ -385,6 +451,12 @@ public class WakeListeningService extends Service {
         backgroundListening = false;
         commandMode = false;
         stopAllAudio();
+        answerExecutor.shutdownNow();
+        if (backgroundTts != null) {
+            backgroundTts.stop();
+            backgroundTts.shutdown();
+            backgroundTts = null;
+        }
         super.onDestroy();
     }
 
