@@ -61,6 +61,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private Button themeButton;
     private static final String AI_API_URL =
         "https://solid-ai-api.surajstarff.workers.dev/api/chat";
+    private static final String WORKSPACE_API_BASE = "https://solid-ai-api.surajstarff.workers.dev";
 
 private final ExecutorService networkExecutor =
         Executors.newSingleThreadExecutor();
@@ -221,7 +222,7 @@ private Runnable listeningRestart;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)"};
+        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
@@ -237,6 +238,10 @@ private Runnable listeningRestart;
                         if (tts != null) tts.setLanguage(next.equals("hi-IN")
                                 ? new Locale("hi", "IN") : new Locale("en", "IN"));
                         reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
+                    } else if (which == 3) {
+                        showTeamWorkspace();
+                    } else if (which == 4) {
+                        showAccessibilitySetup();
                     }
                 }).setNegativeButton("बंद करें", null).show();
     }
@@ -989,11 +994,186 @@ private Runnable listeningRestart;
             reply("नमस्ते " + (name.isEmpty() ? "" : name) + "! बताइए, मैं आपकी क्या मदद करूँ?");
             return;
         }
+        if (q.contains("टीम को काम") || q.contains("एजेंटों में बाँटो") || q.contains("ai team")) {
+            runManagerTask(raw);
+            return;
+        }
+        if (handleAccessibilityCommand(raw, q)) return;
         if (handleGenericAppLaunch(raw)) return;
         askAI(raw);
     }
 
-private void askAI(String question) {
+
+    private void showTeamWorkspace() {
+        String token = DeviceVault.load(this);
+        if (token == null || token.isEmpty()) { showPairingDialog(); return; }
+        showManagerGoalDialog();
+    }
+    private void showPairingDialog() {
+        EditText code = new EditText(this);
+        code.setSingleLine(true);
+        code.setHint("Cloudflare का one-time pairing code");
+        new AlertDialog.Builder(this).setTitle("JARVIS — सुरक्षित डिवाइस जोड़ें")
+                .setMessage("Pairing code केवल ऐप में दर्ज करें। इसे चैट में साझा न करें।")
+                .setView(code).setPositiveButton("जोड़ें", (d, w) -> {
+                    String supplied = code.getText().toString().trim();
+                    if (supplied.isEmpty()) { reply("Pairing code खाली है।"); return; }
+                    pairWorkspaceDevice(supplied);
+                }).setNegativeButton("रद्द करें", null).show();
+    }
+    private void pairWorkspaceDevice(String pairingCode) {
+        networkExecutor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("pairingCode", pairingCode);
+                body.put("deviceName", "JARVIS Android");
+                JSONObject result = workspaceRequest("/api/pair", body, null);
+                String token = result.optString("token", "");
+                if (token.isEmpty()) throw new Exception("सर्वर ने सुरक्षित डिवाइस टोकन नहीं दिया।");
+                DeviceVault.save(this, token);
+                mainHandler.post(() -> new AlertDialog.Builder(this).setTitle("डिवाइस जुड़ गया")
+                        .setMessage("क्या सीमित AI टीम अनुमति चालू करें? टीम 2–4 टेक्स्ट कार्य समानांतर करेगी। यह संदेश भेजना, पोस्ट करना, खरीदना या फोन का नियंत्रण नहीं करेगी। सीमा: अधिकतम 50 उप-कार्य प्रतिदिन।")
+                        .setPositiveButton("टीम अनुमति चालू करें", (d, w) -> activateTeamPermissions(token))
+                        .setNegativeButton("अभी नहीं", (d, w) -> reply("डिवाइस सुरक्षित रूप से जुड़ गया है। AI टीम अनुमति अभी बंद है।")).show());
+            } catch (Exception e) {
+                mainHandler.post(() -> reply("डिवाइस नहीं जुड़ सका: " + safeError(e)));
+            }
+        });
+    }
+    private void activateTeamPermissions(String token) {
+        networkExecutor.execute(() -> {
+            try {
+                JSONObject grant = new JSONObject();
+                grant.put("action", "activate_defaults");
+                workspaceRequest("/api/admin/permissions", grant, token);
+                JSONObject feature = new JSONObject();
+                feature.put("key", "employee_beta");
+                feature.put("enabled", true);
+                workspaceRequest("/api/admin/features", feature, token);
+                mainHandler.post(() -> {
+                    reply("AI टीम की सीमित टेक्स्ट-कार्य अनुमति चालू है। बाहरी ऐप कार्रवाई, संदेश भेजना और पैसे से जुड़े काम बंद रहेंगे।");
+                    showManagerGoalDialog();
+                });
+            } catch (Exception e) { mainHandler.post(() -> reply("टीम अनुमति चालू नहीं हुई: " + safeError(e))); }
+        });
+    }
+    private void showManagerGoalDialog() {
+        EditText goal = new EditText(this);
+        goal.setSingleLine(false);
+        goal.setMinLines(3);
+        goal.setHint("उदाहरण: मेरे ऐप के लिए टेस्ट प्लान और सुधार सूची बनाओ");
+        new AlertDialog.Builder(this).setTitle("JARVIS — AI टीम को काम दें")
+                .setMessage("JARVIS काम को 2–4 विशेषज्ञ एजेंटों में बाँटेगा। वे वास्तविक टेक्स्ट परिणाम देंगे और JARVIS उनकी समीक्षा करेगा।")
+                .setView(goal).setPositiveButton("टीम चलाएँ", (d, w) -> {
+                    String task = goal.getText().toString().trim();
+                    if (!task.isEmpty()) runManagerTask(task);
+                }).setNegativeButton("रद्द करें", null).show();
+    }
+    private void runManagerTask(String goal) {
+        String token = DeviceVault.load(this);
+        if (token == null || token.isEmpty()) { reply("AI टीम चलाने से पहले Settings में सुरक्षित डिवाइस जोड़ें।"); showPairingDialog(); return; }
+        if (goal == null || goal.trim().isEmpty()) { showManagerGoalDialog(); return; }
+        reply("JARVIS आपकी टीम का काम बाँट रही है।");
+        networkExecutor.execute(() -> {
+            try {
+                JSONObject planBody = new JSONObject();
+                planBody.put("goal", goal.trim());
+                JSONObject plan = workspaceRequest("/api/manager/plan", planBody, token);
+                String batchId = plan.optString("batch_id", "");
+                if (batchId.isEmpty()) throw new Exception(plan.optString("error", "टीम योजना नहीं मिली।"));
+                JSONObject runBody = new JSONObject();
+                runBody.put("batchId", batchId);
+                JSONObject result = workspaceRequest("/api/manager/run", runBody, token);
+                String review = result.optString("review", "").trim();
+                if (review.isEmpty()) review = "टीम ने काम चलाया, लेकिन अंतिम समीक्षा खाली मिली।";
+                String finalReview = review;
+                mainHandler.post(() -> reply("टीम का काम पूरा हुआ। JARVIS की समीक्षा:\n" + finalReview));
+            } catch (Exception e) { mainHandler.post(() -> reply("AI टीम अभी काम पूरा नहीं कर सकी: " + safeError(e))); }
+        });
+    }
+    private JSONObject workspaceRequest(String path, JSONObject payload, String token) throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(WORKSPACE_API_BASE + path);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(20000);
+            connection.setReadTimeout(90000);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            if (token != null && !token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
+            byte[] bytes = payload.toString().getBytes("UTF-8");
+            try (OutputStream out = connection.getOutputStream()) { out.write(bytes); }
+            int statusCode = connection.getResponseCode();
+            InputStream stream = statusCode >= 200 && statusCode < 300 ? connection.getInputStream() : connection.getErrorStream();
+            if (stream == null) throw new Exception("सर्वर से जवाब नहीं मिला (HTTP " + statusCode + ")।");
+            StringBuilder text = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"))) {
+                String line;
+                while ((line = reader.readLine()) != null) text.append(line);
+            }
+            JSONObject response = new JSONObject(text.toString());
+            if (statusCode < 200 || statusCode >= 300 || !response.optBoolean("ok", false))
+                throw new Exception(response.optString("error", "HTTP " + statusCode));
+            return response;
+        } finally { if (connection != null) connection.disconnect(); }
+    }
+    private String safeError(Exception e) {
+        String message = e == null ? "" : e.getMessage();
+        if (message == null || message.trim().isEmpty()) return "कनेक्शन या सर्वर में समस्या है।";
+        return message.length() > 260 ? message.substring(0, 260) : message;
+    }
+    private boolean isAccessibilityEnabled() {
+        String enabled = android.provider.Settings.Secure.getString(getContentResolver(),
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return enabled != null && enabled.contains(getPackageName() + "/" + JarvisAccessibilityService.class.getName());
+    }
+    private void showAccessibilitySetup() {
+        boolean enabled = isAccessibilityEnabled();
+        String message = enabled
+                ? "फोन नियंत्रण अनुमति चालू है। JARVIS केवल आपके स्पष्ट कमांड और हर कार्रवाई की पुष्टि के बाद स्क्रीन पर चुना हुआ टेक्स्ट क्लिक करेगा या फोकस किए गए सामान्य टेक्स्ट बॉक्स में लिखेगा। पासवर्ड बॉक्स और भेजें/खरीदें/डिलीट जैसे बटन रोके गए हैं।"
+                : "फोन नियंत्रण के लिए Android Accessibility अनुमति जरूरी है। यह संवेदनशील अनुमति है। JARVIS इसे अपने-आप चालू नहीं कर सकता। Android Settings में जाकर JARVIS को स्वयं सक्षम करें।";
+        new AlertDialog.Builder(this).setTitle("JARVIS — फोन नियंत्रण").setMessage(message)
+                .setPositiveButton(enabled ? "ठीक है" : "Accessibility Settings खोलें", (d, w) -> {
+                    if (!enabled) try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                    catch (Exception e) { reply("Accessibility Settings नहीं खुल सकीं।"); }
+                }).setNegativeButton("बंद करें", null).show();
+    }
+    private boolean handleAccessibilityCommand(String raw, String normalized) {
+        java.util.regex.Matcher click = java.util.regex.Pattern.compile(
+                "(?:इस स्क्रीन पर\\s*)?(.+?)\\s*(?:पर\\s*)?(?:क्लिक करो|क्लिक करें|click|tap)",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
+        if (click.matches() && (normalized.contains("क्लिक") || normalized.contains("click") || normalized.contains("tap"))) {
+            String target = click.group(1).trim();
+            if (target.isEmpty()) return false;
+            new AlertDialog.Builder(this).setTitle("क्लिक की पुष्टि")
+                    .setMessage("क्या JARVIS स्क्रीन पर “" + target + "” विकल्प क्लिक करे?")
+                    .setPositiveButton("हाँ, क्लिक करो", (d, w) -> {
+                        if (!isAccessibilityEnabled()) { showAccessibilitySetup(); return; }
+                        boolean ok = JarvisAccessibilityService.clickVisibleText(target);
+                        reply(ok ? "निर्दिष्ट विकल्प क्लिक कर दिया।" : "विकल्प नहीं मिला या एक से अधिक मेल मिले।");
+                    }).setNegativeButton("रद्द करें", null).show();
+            return true;
+        }
+        java.util.regex.Matcher type = java.util.regex.Pattern.compile(
+                "(?:फोकस किए गए बॉक्स में|खुले टेक्स्ट बॉक्स में)\\s*(.+?)\\s*(?:लिखो|लिखें|type)",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
+        if (type.matches()) {
+            String value = type.group(1).trim();
+            new AlertDialog.Builder(this).setTitle("टेक्स्ट लिखने की पुष्टि")
+                    .setMessage("क्या JARVIS फोकस किए गए सामान्य टेक्स्ट बॉक्स में यह लिखे?\n\n" + value)
+                    .setPositiveButton("हाँ, लिखो", (d, w) -> {
+                        if (!isAccessibilityEnabled()) { showAccessibilitySetup(); return; }
+                        boolean ok = JarvisAccessibilityService.typeIntoFocusedField(value);
+                        reply(ok ? "टेक्स्ट भर दिया है। भेजने या सेव करने से पहले खुद जाँच लें।" : "कोई सुरक्षित फोकस किया हुआ टेक्स्ट बॉक्स नहीं मिला।");
+                    }).setNegativeButton("रद्द करें", null).show();
+            return true;
+        }
+        return false;
+    }
+
+
+    private void askAI(String question) {
     if (waitingForAI) {
         reply("एक जवाब अभी तैयार हो रहा है। कृपया थोड़ी देर रुकें।");
         return;
