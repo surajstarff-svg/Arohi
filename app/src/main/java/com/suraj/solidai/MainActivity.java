@@ -51,6 +51,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private static final int REQ_AUDIO = 41;
     private static final int REQ_NOTIFICATIONS = 42;
     private static final int REQ_ASSISTANT_ROLE = 43;
+    private static final int REQ_CAMERA = 44;
     private TextView chat;
     private EditText input;
     private SpeechRecognizer recognizer;
@@ -89,31 +90,18 @@ private Runnable listeningRestart;
         if (chat.length() == 0) {
             addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
-        // If the user has selected JARVIS as the Android assistant, start voice mode
-        // on first setup unless they explicitly turned it off from JARVIS settings.
-        RoleManager roleManager = android.os.Build.VERSION.SDK_INT >= 29
-                ? getSystemService(RoleManager.class) : null;
-        boolean assistantSelected = roleManager != null
-                && roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT);
-        boolean userDisabledVoice = prefs.getBoolean("voice_user_disabled", false);
-        if (assistantSelected && !userDisabledVoice) {
-            voiceLoopEnabled = true;
-            prefs.edit().putBoolean("voice_enabled", true).apply();
-        } else {
-            voiceLoopEnabled = prefs.getBoolean("voice_enabled", false);
-        }
+        // Voice listening is enabled by default. Android still requires the user's
+        // microphone permission; the spoken sleep command is the in-app stop control.
+        voiceLoopEnabled = true;
+        prefs.edit().putBoolean("voice_enabled", true)
+                .putBoolean("voice_user_disabled", false).apply();
         mainHandler.postDelayed(() -> {
-            if (voiceLoopEnabled) {
-                try {
-                    startVoiceService();
-                    startListening();
-                } catch (RuntimeException e) {
-                    voiceLoopEnabled = false;
-                    prefs.edit().putBoolean("voice_enabled", false).apply();
-                    status("वॉइस सेवा शुरू नहीं हो सकी। Settings से दोबारा अनुमति दें।");
-                }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                startVoiceService();
+                if (activityResumed) startListening();
             } else {
-                status("वॉइस मोड बंद है — Settings से चालू करें");
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             }
         }, 700);
     }
@@ -248,53 +236,81 @@ private Runnable listeningRestart;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "वॉइस मोड चालू करें", "वॉइस मोड बंद करें", "JARVIS को Default Assistant बनाएँ"};
+        String[] options = {"सभी जरूरी अनुमतियाँ", "मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "JARVIS को Default Assistant बनाएँ"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
+                        showPermissionSetup();
+                    } else if (which == 1) {
                         Button temp = new Button(this);
                         toggleMemory(temp);
-                    } else if (which == 1) {
-                        showTextCommand();
                     } else if (which == 2) {
+                        showTextCommand();
+                    } else if (which == 3) {
                         String current = prefs.getString("voice_language", "hi-IN");
                         String next = current.equals("hi-IN") ? "en-IN" : "hi-IN";
                         prefs.edit().putString("voice_language", next).apply();
                         if (tts != null) tts.setLanguage(next.equals("hi-IN")
                                 ? new Locale("hi", "IN") : new Locale("en", "IN"));
                         reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
-                    } else if (which == 3) {
-                        showTeamWorkspace();
                     } else if (which == 4) {
-                        showAccessibilitySetup();
+                        showTeamWorkspace();
                     } else if (which == 5) {
-                        voiceLoopEnabled = true;
-                        awaitingCommand = false;
-                        prefs.edit().putBoolean("voice_enabled", true)
-                                .putBoolean("voice_user_disabled", false)
-                                .putBoolean("continuous_command_mode", false).apply();
-                        startVoiceService();
-                        scheduleListening(400);
-                        reply("वॉइस मोड चालू कर दिया है। बैकग्राउंड में सुनने के लिए ऐप को केवल बैकग्राउंड में जाने दें, Force Stop न करें।");
+                        showAccessibilitySetup();
                     } else if (which == 6) {
-                        voiceLoopEnabled = false;
-                        prefs.edit().putBoolean("voice_enabled", false)
-                                .putBoolean("voice_user_disabled", true)
-                                .putBoolean("continuous_command_mode", false).apply();
-                        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
-                        if (recognizer != null) {
-                            try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
-                            recognizer = null;
-                        }
-                        recognitionActive = false;
-                        stopVoiceService();
-                        status("वॉइस मोड बंद है");
-                        reply("वॉइस मोड बंद कर दिया है।");
-                    } else if (which == 7) {
                         requestAssistantRole();
                     }
                 }).setNegativeButton("बंद करें", null).show();
+    }
+
+    private String permissionState(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+                ? "चालू है" : "बंद है";
+    }
+
+    private void showPermissionSetup() {
+        String[] options = {
+                "माइक्रोफोन — " + permissionState(Manifest.permission.RECORD_AUDIO),
+                "कैमरा — " + permissionState(Manifest.permission.CAMERA),
+                "नोटिफिकेशन — " + (android.os.Build.VERSION.SDK_INT < 33
+                        ? "इस Android पर अलग अनुमति नहीं चाहिए"
+                        : permissionState(Manifest.permission.POST_NOTIFICATIONS)),
+                "फोन नियंत्रण (Accessibility) — " + (isAccessibilityEnabled() ? "चालू है" : "बंद है"),
+                "Default Assistant — सिस्टम सेटिंग",
+                "बैकग्राउंड चलने की बैटरी सेटिंग"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("JARVIS — जरूरी अनुमतियाँ")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                        else reply("माइक्रोफोन अनुमति पहले से चालू है।");
+                    } else if (which == 1) {
+                        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+                        else reply("कैमरा अनुमति पहले से चालू है।");
+                    } else if (which == 2) {
+                        if (android.os.Build.VERSION.SDK_INT >= 33
+                                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+                        else reply("नोटिफिकेशन अनुमति पहले से उपलब्ध है।");
+                    } else if (which == 3) {
+                        showAccessibilitySetup();
+                    } else if (which == 4) {
+                        requestAssistantRole();
+                    } else if (which == 5) {
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                        } catch (Exception e) {
+                            try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); }
+                            catch (Exception ignored) { reply("बैटरी सेटिंग नहीं खुल सकी।"); }
+                        }
+                    }
+                })
+                .setNegativeButton("बंद करें", null)
+                .show();
     }
 
     private void requestAssistantRole() {
@@ -330,7 +346,7 @@ private Runnable listeningRestart;
                 prefs.edit().putBoolean("voice_enabled", true)
                         .putBoolean("voice_user_disabled", false)
                         .putBoolean("continuous_command_mode", false).apply();
-                reply("धन्यवाद। JARVIS Default Assistant बन गया है। अब Arohi या JARVIS कहकर बुलाएँ।");
+                reply("धन्यवाद। JARVIS Default Assistant बन गया है। अब केवल JARVIS कहकर बुलाएँ।");
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     startVoiceService();
                     scheduleListening(700);
@@ -729,6 +745,33 @@ private Runnable listeningRestart;
                 ).start();
     }
 
+    private void openInstalledApp(String[] packageNames, String appName, String fallbackUrl) {
+        for (String packageName : packageNames) {
+            try {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(launch);
+                    reply(appName + " खोल रहा हूँ।");
+                    return;
+                }
+            } catch (Exception ignored) {}
+        }
+        try {
+            Intent store = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("market://details?id=" + Uri.encode(packageNames[0])));
+            startActivity(store);
+            reply(appName + " इस फोन में नहीं मिला। डाउनलोड पेज खोल रहा हूँ।");
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
+                reply(appName + " ऐप नहीं मिला, वेबसाइट खोल रहा हूँ।");
+            } catch (Exception ignored) {
+                reply(appName + " इस फोन में नहीं मिला।");
+            }
+        }
+    }
+
     private void openApp(String packageName, String appName, String fallbackUrl) {
         try {
             // Package visibility is declared in AndroidManifest.xml so installed apps
@@ -758,14 +801,31 @@ private Runnable listeningRestart;
 
     // Discover launchable apps dynamically; no per-app package list is required.
     private String normalizeAppName(String value) {
-        return value.toLowerCase(Locale.ROOT)
+        String normalized = value.toLowerCase(Locale.ROOT)
                 .replaceAll("[^\\p{L}\\p{N}]+", "")
                 .trim();
+        // Common Hindi speech-recognition spellings mapped to Play Store app names.
+        if (normalized.equals("यूट्यूब") || normalized.equals("युट्यूब")
+                || normalized.equals("यूटुब") || normalized.equals("युटुब")) return "youtube";
+        if (normalized.equals("व्हाट्सएप") || normalized.equals("व्हाट्सअप")
+                || normalized.equals("व्हाट्सऐप") || normalized.equals("वाट्सएप")
+                || normalized.equals("वाट्सअप") || normalized.equals("वॉट्सएप")
+                || normalized.equals("वाट्सऐप") || normalized.equals("व्हाट्सएपबिजनेस")
+                || normalized.equals("व्हाट्सअपबिजनेस") || normalized.equals("व्हाट्सऐपबिजनेस")) {
+            return (normalized.contains("बिजनेस")) ? "whatsappbusiness" : "whatsapp";
+        }
+        if (normalized.equals("फेसबुक")) return "facebook";
+        if (normalized.equals("इंस्टाग्राम")) return "instagram";
+        if (normalized.equals("जीमेल")) return "gmail";
+        if (normalized.equals("क्रोम")) return "chrome";
+        if (normalized.equals("कैलकुलेटर")) return "calculator";
+        if (normalized.equals("कैमरा")) return "camera";
+        return normalized;
     }
 
     private boolean isRestrictedAppName(String label, String packageName) {
         String text = (label + " " + packageName).toLowerCase(Locale.ROOT);
-        // Keep the voice launcher away from clearly age-restricted app categories.
+        // Avoid launching clearly age-restricted app categories from voice commands.
         String blocked = "(^|[^a-z0-9])(casino|gambling|poker|slots|adult|porn|xxx|vape|cigarette|tobacco|liquor|alcohol|cannabis|marijuana|weed|steroid)([^a-z0-9]|$)";
         if (text.matches("(?s).*" + blocked + ".*")) return true;
         return text.contains("जुआ") || text.contains("शराब") || text.contains("नशा")
@@ -774,28 +834,54 @@ private Runnable listeningRestart;
 
     private boolean handleGenericAppLaunch(String raw) {
         String lower = raw.toLowerCase(Locale.ROOT);
-        boolean isOpenRequest = lower.matches(".*(खोल|ओपन|open|launch|start|चालू करो|शुरू करो).*");
+        boolean isOpenRequest = lower.matches("(?s).*(खोल|ओपन|open|launch|start|चलाओ|चला दो|चालू करो|शुरू करो|लॉन्च).*");
         if (!isOpenRequest) return false;
 
-        // Strip command words and polite fillers wherever they occur. This accepts
-        // "Instagram खोलो", "मुझे Instagram ऐप खोलकर दो", and "open Instagram".
+        // Resolve WhatsApp from the original utterance before stripping Hindi/English
+        // filler words. Speech engines vary between "WhatsApp खोलो", "व्हाट्सएप ओपन करो"
+        // and "WhatsApp को खोल दो"; all should reach the same package resolver.
+        boolean asksWhatsApp = lower.contains("whatsapp") || lower.contains("whats app")
+                || lower.contains("व्हाट्सएप") || lower.contains("व्हाट्स अप")
+                || lower.contains("व्हाट्सअप") || lower.contains("व्हाट्स एप")
+                || lower.contains("वाट्सएप") || lower.contains("व्हाट्सऐप");
+        if (asksWhatsApp) {
+            boolean business = lower.contains("business") || lower.contains("बिजनेस");
+            openInstalledApp(business
+                    ? new String[]{"com.whatsapp.w4b", "com.whatsapp"}
+                    : new String[]{"com.whatsapp", "com.whatsapp.w4b"},
+                    business ? "WhatsApp Business" : "WhatsApp",
+                    business ? "https://www.whatsapp.com/business/" : "https://www.whatsapp.com/");
+            return true;
+        }
+
+        // Remove wake words and command/filler words; the remaining phrase is the app name.
         String target = raw
                 .replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
-                .replace("हे जार्विस", " ").replace("जार्विस", " ").replace("जर्विस", " ")
+                .replace("हे जार्विस", " ").replace("जार्विस", " ")
+                .replace("जर्विस", " ").replace("जारविस", " ")
                 .replaceAll("(?i)\\b(open|launch|start|please|kindly|app|application)\\b", " ")
-                .replaceAll("(खोल दो|खोलो|खोलना|खोलिए|खोलें|खोलकर दो|खोलकर|ओपन करो|ओपन|चालू करो|शुरू करो)", " ")
-                .replaceAll("(मुझे|मेरे लिए|कृपया|जरा|एक बार|फोन में|मोबाइल में|मेरे मोबाइल में|मेरे फोन में|ऐप|एप्लिकेशन|को)", " ")
+                .replaceAll("(खोल दो|खोलो|खोलना|खोलिए|खोलें|खोलकर दो|खोलकर|ओपन करो|ओपन कर दो|ओपन|चालू करो|शुरू करो|चलाओ|चला दो|लॉन्च करो|लॉन्च)", " ")
+                .replaceAll("(?i)\\b(kholo|khol|please)\\b", " ")
+                .replaceAll("(मुझे|मेरे लिए|कृपया|जरा|एक बार|फोन में|मोबाइल में|मेरे मोबाइल में|मेरे फोन में|ऐप|एप|एप्लिकेशन|को|नाम का|नाम की|करो|करें|करना|कर देना|कर दीजिए)", " ")
                 .replaceAll("[!?।,.]+", " ").trim();
+
         String wanted = normalizeAppName(target);
-        if (wanted.equals("व्हाट्सएप") || wanted.equals("व्हाट्सअप")) wanted = "whatsapp";
-        else if (wanted.equals("इंस्टाग्राम")) wanted = "instagram";
-        else if (wanted.equals("फेसबुक")) wanted = "facebook";
-        else if (wanted.equals("यूट्यूब")) wanted = "youtube";
-        else if (wanted.equals("जीमेल")) wanted = "gmail";
-        else if (wanted.equals("कैलकुलेटर")) wanted = "calculator";
-        else if (wanted.equals("क्रोम")) wanted = "chrome";
         if (wanted.isEmpty()) {
             reply("कौन-सा ऐप खोलना है, उसका नाम बताइए।");
+            return true;
+        }
+
+        // Resolve WhatsApp directly first. MIUI may omit some launcher activities
+        // from a generic launcher query even when the app is installed.
+        if (wanted.equals("whatsapp") || wanted.equals("whatsap") || wanted.equals("whatsup")
+                || wanted.equals("व्हाट्सएप") || wanted.equals("वाट्सएप")) {
+            openInstalledApp(new String[]{"com.whatsapp", "com.whatsapp.w4b"},
+                    "WhatsApp", "https://www.whatsapp.com/");
+            return true;
+        }
+        if (wanted.equals("whatsappbusiness")) {
+            openInstalledApp(new String[]{"com.whatsapp.w4b", "com.whatsapp"},
+                    "WhatsApp Business", "https://www.whatsapp.com/business/");
             return true;
         }
 
@@ -805,22 +891,27 @@ private Runnable listeningRestart;
         ArrayList<ResolveInfo> matches = new ArrayList<>();
         java.util.HashSet<String> matchedPackages = new java.util.HashSet<>();
         int bestScore = 0;
+
         for (ResolveInfo info : installed) {
             if (info.activityInfo == null) continue;
             String packageName = info.activityInfo.packageName;
             if (matchedPackages.contains(packageName)) continue;
             String label = info.loadLabel(getPackageManager()).toString();
             if (isRestrictedAppName(label, packageName)) continue;
+
             String shortPackage = packageName.substring(packageName.lastIndexOf('.') + 1)
                     .replace("_", "");
             String normalizedLabel = normalizeAppName(label);
             String normalizedPackage = normalizeAppName(shortPackage);
             int score = 0;
-            if (wanted.equals(normalizedLabel) || wanted.equals(normalizedPackage)) score = 100;
-            else if (normalizedLabel.startsWith(wanted) || normalizedPackage.startsWith(wanted)) score = 85;
-            else if (wanted.startsWith(normalizedLabel) || wanted.startsWith(normalizedPackage)) score = 75;
-            else if (normalizedLabel.length() >= 3 && wanted.contains(normalizedLabel)) score = 65;
-            else if (normalizedPackage.length() >= 4 && wanted.contains(normalizedPackage)) score = 55;
+
+            if (wanted.equals(normalizedLabel) || wanted.equals(normalizedPackage)) score = 120;
+            else if (normalizedLabel.startsWith(wanted) || normalizedPackage.startsWith(wanted)) score = 100;
+            else if (wanted.startsWith(normalizedLabel) || wanted.startsWith(normalizedPackage)) score = 90;
+            else if (wanted.contains(normalizedLabel) && normalizedLabel.length() >= 4) score = 80;
+            else if (normalizedLabel.contains(wanted) && wanted.length() >= 4) score = 75;
+            else if (wanted.contains(normalizedPackage) && normalizedPackage.length() >= 5) score = 65;
+
             if (score > bestScore) {
                 bestScore = score;
                 matches.clear();
@@ -834,7 +925,7 @@ private Runnable listeningRestart;
         }
 
         if (matches.isEmpty()) {
-            reply("सर, '" + target + "' नाम का कोई लॉन्च होने वाला इंस्टॉल ऐप नहीं मिला। ऐप का नाम दोबारा बताइए।");
+            reply("फोन में '" + target + "' नाम का लॉन्च होने वाला इंस्टॉल ऐप नहीं मिला। ऐप का नाम फिर से बोलें।");
             return true;
         }
         if (matches.size() > 1) {
@@ -992,8 +1083,12 @@ private Runnable listeningRestart;
             openApp("com.facebook.katana", "Facebook", "https://www.facebook.com/");
             return true;
         }
-        if (q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप")) {
-            openApp("com.whatsapp", "WhatsApp", "https://www.whatsapp.com/");
+        if (q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप")
+                || q.contains("व्हाट्सअप") || q.contains("व्हाट्स एप") || q.contains("वाट्सएप")
+                || q.contains("व्हाट्सऐप")) {
+            // Support both the regular and Business editions; prefer the regular app.
+            openInstalledApp(new String[]{"com.whatsapp", "com.whatsapp.w4b"},
+                    "WhatsApp", "https://www.whatsapp.com/");
             return true;
         }
         if (q.contains("youtube") || q.contains("यूट्यूब")) {
@@ -1076,20 +1171,30 @@ private Runnable listeningRestart;
                 q.contains("सो जाओ") || q.contains("सुनना बंद") ||
                 q.contains("stop listening") || q.contains("go to sleep") ||
                 q.equals("sleep") || q.contains("shut down listening")) {
-            voiceLoopEnabled = false;
-            prefs.edit().putBoolean("voice_enabled", false)
-                    .putBoolean("continuous_command_mode", false).apply();
+            // Keep the service alive in wake-word-only mode. The user can reactivate
+            // JARVIS by voice from this screen or any other foreground app.
+            voiceLoopEnabled = true;
+            prefs.edit().putBoolean("voice_enabled", true)
+                    .putBoolean("continuous_command_mode", false)
+                    .putBoolean("voice_user_disabled", false).apply();
             awaitingCommand = false;
             if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
             listeningRestart = null;
             recognitionActive = false;
             if (recognizer != null) {
-                try { recognizer.cancel(); } catch (Exception ignored) {}
+                try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
+                recognizer = null;
             }
-            stopVoiceService();
-            status("JARVIS स्लीप मोड में है");
-            addLine("JARVIS", "जी सर। मैंने सुनना बंद कर दिया है।");
-            if (ttsReady) tts.speak("जी सर। मैंने सुनना बंद कर दिया है।", TextToSpeech.QUEUE_FLUSH, null, "jarvis_sleep_ack");
+            startVoiceService();
+            status("JARVIS स्लीप मोड में है — केवल JARVIS wake word सुनेगा");
+            addLine("JARVIS", "जी सर। अब मैं केवल JARVIS कहकर दोबारा चालू करने का इंतज़ार करूँगा।");
+            if (ttsReady) {
+                tts.speak("जी सर। अब मैं केवल JARVIS कहकर दोबारा चालू होने का इंतज़ार करूँगा।",
+                        TextToSpeech.QUEUE_FLUSH, null, "jarvis_sleep_ack");
+            }
+            mainHandler.postDelayed(() -> {
+                if (voiceLoopEnabled && !isFinishing()) setBackgroundWakeListening(true);
+            }, ttsReady ? 1700 : 300);
             return;
         }
 
@@ -1354,7 +1459,7 @@ private Runnable listeningRestart;
     private void showAccessibilitySetup() {
         boolean enabled = isAccessibilityEnabled();
         String message = enabled
-                ? "फोन नियंत्रण अनुमति चालू है। JARVIS केवल आपके स्पष्ट कमांड और हर कार्रवाई की पुष्टि के बाद स्क्रीन पर चुना हुआ टेक्स्ट क्लिक करेगा या फोकस किए गए सामान्य टेक्स्ट बॉक्स में लिखेगा। पासवर्ड बॉक्स और भेजें/खरीदें/डिलीट जैसे बटन रोके गए हैं।"
+                ? "फोन नियंत्रण अनुमति चालू है। आपके स्पष्ट वॉइस कमांड पर JARVIS मौजूदा ऐप में दिखाई दे रहे एकदम मेल खाते विकल्प पर टैप या स्क्रीन स्वाइप कर सकता है। पासवर्ड बॉक्स और भेजें/खरीदें/डिलीट जैसे संवेदनशील बटन सुरक्षित रूप से रोके गए हैं।"
                 : "फोन नियंत्रण के लिए Android Accessibility अनुमति जरूरी है। यह संवेदनशील अनुमति है। JARVIS इसे अपने-आप चालू नहीं कर सकता। Android Settings में जाकर JARVIS को स्वयं सक्षम करें।";
         new AlertDialog.Builder(this).setTitle("JARVIS — फोन नियंत्रण").setMessage(message)
                 .setPositiveButton(enabled ? "ठीक है" : "Accessibility Settings खोलें", (d, w) -> {
@@ -1363,28 +1468,62 @@ private Runnable listeningRestart;
                 }).setNegativeButton("बंद करें", null).show();
     }
     private boolean handleAccessibilityCommand(String raw, String normalized) {
-        java.util.regex.Matcher click = java.util.regex.Pattern.compile(
-                "(?:इस स्क्रीन पर\\s*)?(.+?)\\s*(?:पर\\s*)?(?:क्लिक करो|क्लिक करें|click|tap)",
-                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
-        if (click.matches() && (normalized.contains("क्लिक") || normalized.contains("click") || normalized.contains("tap"))) {
-            String target = click.group(1).trim();
-            if (target.isEmpty()) return false;
-            new AlertDialog.Builder(this).setTitle("क्लिक की पुष्टि")
-                    .setMessage("क्या JARVIS स्क्रीन पर “" + target + "” विकल्प क्लिक करे?")
-                    .setPositiveButton("हाँ, क्लिक करो", (d, w) -> {
-                        if (!isAccessibilityEnabled()) { showAccessibilitySetup(); return; }
-                        boolean ok = JarvisAccessibilityService.clickVisibleText(target);
-                        reply(ok ? "निर्दिष्ट विकल्प क्लिक कर दिया।" : "विकल्प नहीं मिला या एक से अधिक मेल मिले।");
-                    }).setNegativeButton("रद्द करें", null).show();
+        String direction = null;
+        boolean scrollCommand = normalized.contains("स्वाइप") || normalized.contains("स्क्रॉल")
+                || normalized.contains("स्क्रोल") || normalized.contains("scroll")
+                || normalized.contains("swipe");
+        if (scrollCommand) {
+            if (normalized.contains("ऊपर") || normalized.contains("up")) direction = "up";
+            else if (normalized.contains("नीचे") || normalized.contains("down")) direction = "down";
+            else if (normalized.contains("बाएँ") || normalized.contains("बायें")
+                    || normalized.contains("बाएं") || normalized.contains("left")) direction = "left";
+            else if (normalized.contains("दाएँ") || normalized.contains("दायें")
+                    || normalized.contains("दाएं") || normalized.contains("right")) direction = "right";
+            else direction = "down";
+
+            if (!isAccessibilityEnabled()) {
+                reply("स्क्रीन स्क्रॉल करने के लिए पहले Settings में JARVIS की Accessibility अनुमति चालू करें।");
+                showAccessibilitySetup();
+                return true;
+            }
+            boolean ok = JarvisAccessibilityService.scrollOrSwipe(direction);
+            String directionHindi = direction.equals("up") ? "ऊपर" : direction.equals("down") ? "नीचे"
+                    : direction.equals("left") ? "बाएँ" : "दाएँ";
+            reply(ok ? "स्क्रीन " + directionHindi + " स्क्रॉल कर दी।"
+                    : "स्क्रॉल नहीं हो सका। Accessibility अनुमति और सक्रिय स्क्रीन जाँचें।");
             return true;
         }
+
+        // Voice commands may say "Suraj Porwal par dabao", "click Suraj Porwal",
+        // or "Suraj Porwal par tap karo". Only a unique visible label is actionable.
+        java.util.regex.Matcher clickSuffix = java.util.regex.Pattern.compile(
+                "^(?:इस स्क्रीन पर\\s*)?(.+?)\\s*(?:पर\\s*)?(?:क्लिक करो|क्लिक करें|क्लिक|दबाओ|दबा दो|दबाएँ|दबाइए|प्रेस करो|प्रेस|click|tap|press)(?:\\s*करो|\\s*करें)?$",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
+        java.util.regex.Matcher clickPrefix = java.util.regex.Pattern.compile(
+                "^(?:click|tap|press)\\s+(.+?)$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
+        String target = null;
+        if (clickSuffix.matches()) target = clickSuffix.group(1).trim();
+        else if (clickPrefix.matches()) target = clickPrefix.group(1).trim();
+
+        if (target != null && !target.isEmpty()) {
+            if (!isAccessibilityEnabled()) {
+                reply("स्क्रीन पर टैप करने के लिए पहले Settings में JARVIS की Accessibility अनुमति चालू करें।");
+                showAccessibilitySetup();
+                return true;
+            }
+            boolean ok = JarvisAccessibilityService.clickVisibleText(target);
+            reply(ok ? "स्क्रीन पर “" + target + "” दबा दिया।"
+                    : "“" + target + "” नाम का एक साफ़ और अकेला क्लिक करने योग्य विकल्प नहीं मिला।");
+            return true;
+        }
+
         java.util.regex.Matcher type = java.util.regex.Pattern.compile(
                 "(?:फोकस किए गए बॉक्स में|खुले टेक्स्ट बॉक्स में)\\s*(.+?)\\s*(?:लिखो|लिखें|type)",
                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
         if (type.matches()) {
             String value = type.group(1).trim();
             new AlertDialog.Builder(this).setTitle("टेक्स्ट लिखने की पुष्टि")
-                    .setMessage("क्या JARVIS फोकस किए गए सामान्य टेक्स्ट बॉक्स में यह लिखे?\n\n" + value)
+                    .setMessage("क्या JARVIS फोकस किए गए सामान्य टेक्स्ट बॉक्स में यह लिखे?\\n\\n" + value)
                     .setPositiveButton("हाँ, लिखो", (d, w) -> {
                         if (!isAccessibilityEnabled()) { showAccessibilitySetup(); return; }
                         boolean ok = JarvisAccessibilityService.typeIntoFocusedField(value);
@@ -1394,7 +1533,6 @@ private Runnable listeningRestart;
         }
         return false;
     }
-
 
     private void askAI(String question) {
     if (waitingForAI) {
@@ -1537,7 +1675,7 @@ private String sendToAI(String question) throws Exception {
         if (enabled) {
             new AlertDialog.Builder(this)
                     .setTitle("मेमोरी अनुमति बंद करें?")
-                    .setMessage("बंद करने पर Arohi नई निजी जानकारी स्थायी रूप से सेव नहीं करेगी। पहले से सेव नाम हटाना है?")
+                    .setMessage("बंद करने पर JARVIS नई निजी जानकारी स्थायी रूप से सेव नहीं करेगा। पहले से सेव नाम हटाना है?")
                     .setPositiveButton("बंद करें और नाम हटाएँ", (d, w) -> {
                         prefs.edit().putBoolean("memory_enabled", false).remove("name").apply();
                         button.setText("🧠 मेमोरी: अनुमति बंद");
@@ -1553,11 +1691,11 @@ private String sendToAI(String question) throws Exception {
         } else {
             new AlertDialog.Builder(this)
                     .setTitle("मेमोरी की अनुमति")
-                    .setMessage("अनुमति देने पर Arohi केवल वही निजी जानकारी सेव करेगी जिसे आप साफ तौर पर 'याद रखना' कहेंगे। अनुमति कभी भी बंद कर सकते हैं।")
+                    .setMessage("अनुमति देने पर JARVIS केवल वही निजी जानकारी सेव करेगा जिसे आप साफ तौर पर 'याद रखना' कहेंगे। अनुमति कभी भी बंद कर सकते हैं।")
                     .setPositiveButton("अनुमति दें", (d, w) -> {
                         prefs.edit().putBoolean("memory_enabled", true).apply();
                         button.setText("🧠 मेमोरी: अनुमति चालू");
-                        reply("जी सर, मेमोरी अनुमति चालू है। अब केवल आपके स्पष्ट निर्देश पर जानकारी याद रखूँगी।");
+                        reply("जी सर, मेमोरी अनुमति चालू है। अब केवल आपके स्पष्ट निर्देश पर जानकारी याद रखूँगा।");
                     })
                     .setNegativeButton("नहीं", null)
                     .show();
@@ -1569,7 +1707,7 @@ private String sendToAI(String question) throws Exception {
                 + "आप — Owner / CEO / Final Authority\n"
                 + "JARVIS — Chief AI Manager\n"
                 + "AI Employees — Arohi की टीम\n\n"
-                + "Arohi आपके निर्देश लेगी, काम को विभागों में बाँटेगी और आपको रिपोर्ट देगी। "
+                + "JARVIS आपके निर्देश लेगा, काम को विभागों में बाँटेगा और आपको रिपोर्ट देगी। "
                 + "बाहरी या संवेदनशील कार्रवाई से पहले आपकी स्पष्ट मंजूरी जरूरी होगी।\n\n"
                 + "टीम के वास्तविक parallel AI agents और सर्वर-आधारित task execution अगले विकास चरण में जोड़े जाएँगे; यह स्क्रीन अभी अधिकार और नियंत्रण का आधार है।";
         new AlertDialog.Builder(this)
@@ -1596,6 +1734,12 @@ private String sendToAI(String question) throws Exception {
             if (activityResumed) startListening();
         } else if (requestCode == REQ_AUDIO) {
             Toast.makeText(this, "आवाज़ के लिए माइक्रोफोन अनुमति जरूरी है।", Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQ_CAMERA) {
+            Toast.makeText(this, results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
+                    ? "कैमरा अनुमति चालू हो गई।" : "कैमरा अनुमति नहीं दी गई।", Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQ_NOTIFICATIONS) {
+            Toast.makeText(this, results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
+                    ? "नोटिफिकेशन अनुमति चालू हो गई।" : "नोटिफिकेशन अनुमति नहीं दी गई।", Toast.LENGTH_LONG).show();
         }
     }
 
