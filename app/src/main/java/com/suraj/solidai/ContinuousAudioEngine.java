@@ -122,8 +122,8 @@ public final class ContinuousAudioEngine {
                 }
                 recognizer = newRecognizer;
                 vad = newVad;
-                main.post(listener::onReady);
                 startAudioRecord();
+                main.post(listener::onReady);
             } catch (Exception e) {
                 stop();
                 main.post(() -> listener.onError("आवाज़ पहचान इंजन शुरू नहीं हुआ: "
@@ -231,7 +231,11 @@ public final class ContinuousAudioEngine {
                 currentVad.pop();
                 if (speech != null && speech.length >= SAMPLE_RATE / 4
                         && decoding.compareAndSet(false, true)) {
-                    decodeExecutor.execute(() -> decodeSpeech(speech));
+                    try {
+                        decodeExecutor.execute(() -> decodeSpeech(speech));
+                    } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                        decoding.set(false);
+                    }
                 }
             }
         }
