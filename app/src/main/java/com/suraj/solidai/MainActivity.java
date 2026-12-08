@@ -303,7 +303,7 @@ private Runnable listeningRestart;
             startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),
                     REQ_ASSISTANT_ROLE);
         } catch (Exception e) {
-            reply("Android की Assistant सेटिंग अभी नहीं खुल सकी।");
+            reply("Android की Assistant सेटिंग नहीं खुल सकी। फोन की Default apps सेटिंग से JARVIS चुनने की कोशिश करें।");
         }
     }
 
@@ -312,11 +312,11 @@ private Runnable listeningRestart;
         if (requestCode == REQ_ASSISTANT_ROLE) {
             RoleManager roleManager = android.os.Build.VERSION.SDK_INT >= 29
                     ? getSystemService(RoleManager.class) : null;
-            if (resultCode == RESULT_OK && roleManager != null
-                    && roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
-                reply("JARVIS को Default Assistant चुन लिया गया है। अब फोन के Assistant बटन या सिस्टम जेस्चर से JARVIS खोल सकते हैं।");
+            if (roleManager != null && roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                reply("धन्यवाद सर। JARVIS अब Default Assistant बन गया है।");
+                if (voiceLoopEnabled) startVoiceService();
             } else {
-                reply("Default Assistant की अनुमति नहीं दी गई। JARVIS सामान्य ऐप की तरह काम करता रहेगा।");
+                reply("Android ने Default Assistant की अनुमति नहीं दी। सिस्टम के विकल्प में JARVIS चुनकर अनुमति दें।");
             }
         }
     }
@@ -742,48 +742,60 @@ private Runnable listeningRestart;
     }
 
     private boolean handleGenericAppLaunch(String raw) {
-        String target = raw.trim()
-                .replaceFirst("(?i)^.*?(जार्विस|जर्विस|jarvis|hey\\s+jarvis)\\s*", "")
-                .replaceFirst("(?i)^(कृपया\\s*)?(खोल दो|खोलो|खोलना|ओपन करो|ओपन|open|launch|start)\\s*", "")
-                .replaceFirst("(?i)\\s*(को\\s*)?(खोल दो|खोलो|खोलना|ओपन करो|ओपन|open|launch|start)$", "")
-                .replaceAll("[!?।,.]+$", "").trim();
-        if (target.isEmpty()) return false;
-
         String lower = raw.toLowerCase(Locale.ROOT);
-        boolean isOpenRequest = lower.matches(".*(खोल|ओपन|open|launch|start).*");
+        boolean isOpenRequest = lower.matches(".*(खोल|ओपन|open|launch|start|चालू करो|शुरू करो).*");
         if (!isOpenRequest) return false;
+
+        // Strip command words and polite fillers wherever they occur. This accepts
+        // "Instagram खोलो", "मुझे Instagram ऐप खोलकर दो", and "open Instagram".
+        String target = raw
+                .replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
+                .replace("हे जार्विस", " ").replace("जार्विस", " ").replace("जर्विस", " ")
+                .replaceAll("(?i)\\b(open|launch|start|please|kindly|app|application)\\b", " ")
+                .replaceAll("(खोल दो|खोलो|खोलना|खोलिए|खोलें|खोलकर दो|खोलकर|ओपन करो|ओपन|चालू करो|शुरू करो)", " ")
+                .replaceAll("(मुझे|मेरे लिए|कृपया|जरा|एक बार|फोन में|मोबाइल में|मेरे मोबाइल में|मेरे फोन में|ऐप|एप्लिकेशन|को)", " ")
+                .replaceAll("[!?।,.]+", " ").trim();
+        String wanted = normalizeAppName(target);
+        if (wanted.isEmpty()) {
+            reply("कौन-सा ऐप खोलना है, उसका नाम बताइए।");
+            return true;
+        }
 
         Intent query = new Intent(Intent.ACTION_MAIN);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> installed = getPackageManager().queryIntentActivities(query, 0);
-        String wanted = normalizeAppName(target);
-        if (wanted.isEmpty()) return false;
-
         ArrayList<ResolveInfo> matches = new ArrayList<>();
+        java.util.HashSet<String> matchedPackages = new java.util.HashSet<>();
         int bestScore = 0;
         for (ResolveInfo info : installed) {
             if (info.activityInfo == null) continue;
-            String label = info.loadLabel(getPackageManager()).toString();
             String packageName = info.activityInfo.packageName;
+            if (matchedPackages.contains(packageName)) continue;
+            String label = info.loadLabel(getPackageManager()).toString();
             String shortPackage = packageName.substring(packageName.lastIndexOf('.') + 1)
                     .replace("_", "");
             String normalizedLabel = normalizeAppName(label);
             String normalizedPackage = normalizeAppName(shortPackage);
             int score = 0;
             if (wanted.equals(normalizedLabel) || wanted.equals(normalizedPackage)) score = 100;
-            else if (normalizedLabel.startsWith(wanted) || normalizedPackage.startsWith(wanted)) score = 80;
-            else if (normalizedLabel.contains(wanted) || wanted.contains(normalizedLabel)) score = 60;
+            else if (normalizedLabel.startsWith(wanted) || normalizedPackage.startsWith(wanted)) score = 85;
+            else if (wanted.startsWith(normalizedLabel) || wanted.startsWith(normalizedPackage)) score = 75;
+            else if (normalizedLabel.length() >= 3 && wanted.contains(normalizedLabel)) score = 65;
+            else if (normalizedPackage.length() >= 4 && wanted.contains(normalizedPackage)) score = 55;
             if (score > bestScore) {
                 bestScore = score;
                 matches.clear();
+                matchedPackages.clear();
                 matches.add(info);
+                matchedPackages.add(packageName);
             } else if (score > 0 && score == bestScore) {
                 matches.add(info);
+                matchedPackages.add(packageName);
             }
         }
 
         if (matches.isEmpty()) {
-            reply("सर, '" + target + "' नाम का लॉन्च होने वाला ऐप इस फोन में नहीं मिला। ऐप का सही नाम बताइए।");
+            reply("सर, '" + target + "' नाम का कोई लॉन्च होने वाला इंस्टॉल ऐप नहीं मिला। ऐप का नाम दोबारा बताइए।");
             return true;
         }
         if (matches.size() > 1) {
