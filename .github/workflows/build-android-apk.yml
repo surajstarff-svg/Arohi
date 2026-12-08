@@ -11,7 +11,7 @@ on:
       - "gradle.properties"
       - ".github/workflows/build-android-apk.yml"
   push:
-    branches: ["main", "jarvis-phase1-branding", "jarvis-phase1-keep-website", "jarvis-phase2-team-accessibility", "jarvis-phase3-self-repair-background-voice", "jarvis-default-assistant-integration", "jarvis-continuous-background-commands"]
+    branches: ["main", "jarvis-phase1-branding", "jarvis-phase1-keep-website", "jarvis-phase2-team-accessibility", "jarvis-phase3-self-repair-background-voice", "jarvis-default-assistant-integration", "jarvis-continuous-background-commands", "jarvis-v2-3-assistant-and-app-launch"]
     paths:
       - "app/**"
       - "build.gradle"
