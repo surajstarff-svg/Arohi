@@ -17,9 +17,15 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 
+import com.openwakeword.OpenWakeWord;
+
 import java.util.ArrayList;
 import java.util.Locale;
 
+/**
+ * Background voice owner. While asleep, a local on-device Hey Jarvis detector
+ * owns the microphone. After activation, SpeechRecognizer handles user commands.
+ */
 public class WakeListeningService extends Service {
     public static final String ACTION_START = "com.suraj.solidai.voice.START";
     public static final String ACTION_LISTEN_BACKGROUND = "com.suraj.solidai.voice.BACKGROUND";
@@ -28,9 +34,13 @@ public class WakeListeningService extends Service {
 
     private static final String CHANNEL_ID = "jarvis_voice_session";
     private static final int NOTIFICATION_ID = 4102;
+    private static final float WAKE_THRESHOLD = 0.55f;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
+    private OpenWakeWord wakeWordDetector;
     private boolean backgroundListening = false;
+    private boolean commandMode = false;
     private boolean recognitionRunning = false;
     private boolean wakeNotificationShown = false;
     private boolean assistantSessionRequested = false;
@@ -46,7 +56,7 @@ public class WakeListeningService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID, "JARVIS voice session", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("जब JARVIS का माइक्रोफोन मोड चालू हो, यह सूचना दिखती है");
+            channel.setDescription("JARVIS का माइक्रोफोन मोड चालू होने पर यह सूचना दिखती है");
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.createNotificationChannel(channel);
         }
@@ -54,76 +64,84 @@ public class WakeListeningService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_START : intent.getAction();
+
         if (ACTION_STOP.equals(action)) {
             getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
                     .putBoolean("voice_enabled", false)
                     .putBoolean("continuous_command_mode", false).apply();
-            stopBackgroundRecognition();
+            backgroundListening = false;
+            commandMode = false;
+            stopAllAudio();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
         }
+
         if (ACTION_PAUSE_BACKGROUND.equals(action)) {
             backgroundListening = false;
-            stopBackgroundRecognition();
+            commandMode = false;
+            stopAllAudio();
             updateNotification(false);
-        } else if (ACTION_LISTEN_BACKGROUND.equals(action)) {
-            if (hasMicrophonePermission() && SpeechRecognizer.isRecognitionAvailable(this)) {
-                backgroundListening = true;
-                wakeNotificationShown = false;
-                assistantSessionRequested = false;
+            return START_STICKY;
+        }
+
+        if (ACTION_LISTEN_BACKGROUND.equals(action) || intent == null) {
+            if (!hasMicrophonePermission()) {
+                backgroundListening = false;
+                commandMode = false;
+                stopAllAudio();
                 updateNotification(false);
+                return START_STICKY;
+            }
+            backgroundListening = true;
+            wakeNotificationShown = false;
+            assistantSessionRequested = false;
+            boolean continueCommands = getSharedPreferences("solid_memory", MODE_PRIVATE)
+                    .getBoolean("continuous_command_mode", false);
+            if (continueCommands) {
+                commandMode = true;
+                stopWakeWordDetection();
                 scheduleRecognition(350);
             } else {
-                backgroundListening = false;
-                updateNotification(false);
+                commandMode = false;
+                startWakeWordDetection();
             }
-        } else if (intent == null) {
-            // Android may recreate a sticky foreground service after process reclaim.
-            // Resume wake-word listening only after the user previously granted mic access.
-            if (hasMicrophonePermission() && SpeechRecognizer.isRecognitionAvailable(this)) {
-                backgroundListening = true;
-                wakeNotificationShown = false;
-                assistantSessionRequested = false;
-                updateNotification(false);
-                scheduleRecognition(900);
-            } else {
-                updateNotification(false);
-            }
-        } else {
             updateNotification(false);
+            return START_STICKY;
         }
+
+        // ACTION_START only creates the foreground service while the Activity is
+        // visible. MainActivity owns the microphone until it moves to background.
+        updateNotification(false);
         return START_STICKY;
     }
 
     private boolean hasMicrophonePermission() {
-        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     private Notification buildNotification(boolean woke) {
         Intent openApp = new Intent(this, MainActivity.class);
         openApp.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (woke) openApp.putExtra("jarvis_wake_detected", true);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent contentIntent = PendingIntent.getActivity(this, 4102, openApp, flags);
 
+        String state = !backgroundListening
+                ? "ऐप खुला होने पर JARVIS सुनता है"
+                : (commandMode
+                    ? "JARVIS चालू है — अगली कमांड सुन रहा है"
+                    : "केवल Hey JARVIS wake word सुन रहा है");
+
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle(woke ? "JARVIS ने आपको सुन लिया" : "JARVIS voice mode active")
-                .setContentText(woke
-                        ? (assistantSessionRequested ? "JARVIS कमांड लेने के लिए खुल रहा है" : "Default Assistant अनुमति दें या टैप करके खोलें")
-                        : (backgroundListening
-                            ? (getSharedPreferences("solid_memory", MODE_PRIVATE)
-                                .getBoolean("continuous_command_mode", false)
-                                ? "बैकग्राउंड में अगली कमांड सुन रहा है"
-                                : "बैकग्राउंड में केवल wake word सुन रहा है")
-                            : "ऐप खुला होने पर आवाज़ सुनता है"))
+                .setContentTitle(woke ? "JARVIS सक्रिय हो गया" : "JARVIS voice mode")
+                .setContentText(state)
                 .setContentIntent(contentIntent)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_SERVICE);
-        // No in-app off button: listening stops only on the spoken sleep command.
         return builder.build();
     }
 
@@ -132,8 +150,60 @@ public class WakeListeningService extends Service {
         if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(woke));
     }
 
+    /** Starts local wake detection; no network speech service is used in sleep mode. */
+    private void startWakeWordDetection() {
+        if (!backgroundListening || !hasMicrophonePermission() || commandMode) return;
+        stopBackgroundRecognition();
+        stopWakeWordDetection();
+        try {
+            wakeWordDetector = new OpenWakeWord.Builder(getApplicationContext())
+                    .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
+                    .setThreshold(WAKE_THRESHOLD)
+                    .setDebounceMs(1800L)
+                    .build();
+            wakeWordDetector.start(score -> {
+                if (score >= WAKE_THRESHOLD && backgroundListening && !commandMode) {
+                    onWakeWordDetected();
+                }
+            });
+            updateNotification(false);
+        } catch (Exception e) {
+            stopWakeWordDetection();
+            updateNotification(false);
+            // Do not silently fall back to continuous SpeechRecognizer wake detection.
+            // That was the unreliable always-listening implementation being replaced.
+        }
+    }
+
+    private void onWakeWordDetected() {
+        if (!backgroundListening || commandMode) return;
+        commandMode = true;
+        wakeNotificationShown = false;
+        getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
+                .putBoolean("voice_enabled", true)
+                .putBoolean("continuous_command_mode", true).apply();
+        stopWakeWordDetection();
+        updateNotification(true);
+        scheduleRecognition(300);
+    }
+
+    private void stopWakeWordDetection() {
+        if (wakeWordDetector != null) {
+            try { wakeWordDetector.stop(); } catch (Exception ignored) {}
+            try { wakeWordDetector.release(); } catch (Exception ignored) {}
+            wakeWordDetector = null;
+        }
+    }
+
+    private void stopAllAudio() {
+        if (restartRunnable != null) handler.removeCallbacks(restartRunnable);
+        restartRunnable = null;
+        stopBackgroundRecognition();
+        stopWakeWordDetection();
+    }
+
     private void scheduleRecognition(long delay) {
-        if (!backgroundListening || wakeNotificationShown) return;
+        if (!backgroundListening || !commandMode || wakeNotificationShown) return;
         if (restartRunnable != null) handler.removeCallbacks(restartRunnable);
         restartRunnable = () -> {
             restartRunnable = null;
@@ -143,8 +213,12 @@ public class WakeListeningService extends Service {
     }
 
     private void beginRecognition() {
-        if (!backgroundListening || recognitionRunning || !hasMicrophonePermission()) return;
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) return;
+        if (!backgroundListening || !commandMode || recognitionRunning
+                || !hasMicrophonePermission()) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            scheduleRecognition(1800);
+            return;
+        }
         try {
             if (recognizer == null) {
                 recognizer = SpeechRecognizer.createSpeechRecognizer(this);
@@ -155,88 +229,63 @@ public class WakeListeningService extends Service {
                     @Override public void onBeginningOfSpeech() {}
                     @Override public void onRmsChanged(float rmsdB) {}
                     @Override public void onBufferReceived(byte[] buffer) {}
-                    // Keep the recognizer busy until a final result or error arrives.
-                    // Some engines call onEndOfSpeech before onResults; clearing the flag
-                    // there can trigger a second listen request while the first is finalizing.
                     @Override public void onEndOfSpeech() {}
                     @Override public void onError(int error) {
                         recognitionRunning = false;
                         resetRecognizerAfterError();
-                        scheduleRecognition(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1800 : 1100);
+                        if (commandMode) {
+                            scheduleRecognition(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                                    ? 1800 : 1100);
+                        }
                     }
                     @Override public void onResults(android.os.Bundle results) {
                         recognitionRunning = false;
-                        // Recreate the recognizer after each completed phrase. This avoids
-                        // stale microphone sessions on some Xiaomi/MIUI speech engines.
                         resetRecognizerAfterError();
-                        ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        ArrayList<String> matches = results.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION);
                         String spoken = matches == null || matches.isEmpty() ? ""
                                 : matches.get(0).trim().toLowerCase(Locale.ROOT);
+
                         SharedPreferences prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
-                        boolean continuousCommands = prefs.getBoolean("continuous_command_mode", false);
-                        boolean wake = spoken.contains("jarvis") || spoken.contains("जार्विस")
-                                || spoken.contains("जारविस") || spoken.contains("जर्विस")
-                                || spoken.contains("हे जार्विस");
                         boolean sleepCommand = spoken.contains("बंद हो जाओ")
-                                || spoken.contains("सुनना बंद") || spoken.contains("सो जाओ")
-                                || spoken.contains("stop listening") || spoken.contains("go to sleep");
-                        // Once JARVIS has been woken, accept the sleep command by itself
-                        // while another app is in the foreground; do not require the wake
-                        // word to be repeated in the same recognition result.
-                        if (backgroundListening && sleepCommand && (continuousCommands || wake)) {
-                            // Sleep means command mode off, NOT microphone service shutdown.
-                            // Keep the foreground service in wake-word-only mode so the user
-                            // can say "JARVIS चालू हो जाओ" from any foreground app.
+                                || spoken.contains("अब बंद हो")
+                                || spoken.contains("सुनना बंद")
+                                || spoken.contains("सो जाओ")
+                                || spoken.contains("stop listening")
+                                || spoken.contains("go to sleep")
+                                || spoken.equals("sleep");
+
+                        if (backgroundListening && commandMode && sleepCommand) {
                             prefs.edit().putBoolean("voice_enabled", true)
                                     .putBoolean("continuous_command_mode", false).apply();
-                            assistantSessionRequested = false;
+                            commandMode = false;
                             wakeNotificationShown = false;
+                            assistantSessionRequested = false;
+                            stopBackgroundRecognition();
                             updateNotification(false);
-                            scheduleRecognition(700);
+                            startWakeWordDetection();
                             return;
                         }
 
-                        boolean activatePhrase = spoken.contains("चालू हो जाओ")
-                                || spoken.contains("चालू हो")
-                                || spoken.contains("start listening")
-                                || spoken.contains("wake up");
-                        boolean wakeOnlyWord = spoken.trim().equals("jarvis")
-                                || spoken.trim().equals("जार्विस")
-                                || spoken.trim().equals("जारविस")
-                                || spoken.trim().equals("जर्विस");
-                        if (backgroundListening && wake && !continuousCommands
-                                && (activatePhrase || wakeOnlyWord)) {
-                            // Wake JARVIS in place. Do not launch MainActivity or show a
-                            // VoiceInteraction session over WhatsApp/another foreground app.
-                            prefs.edit().putBoolean("voice_enabled", true)
-                                    .putBoolean("continuous_command_mode", true).apply();
-                            assistantSessionRequested = false;
-                            wakeNotificationShown = false;
-                            updateNotification(false);
-                            scheduleRecognition(500);
-                            return;
-                        }
-                        // Execute simple screen-scroll gestures directly through the enabled
-                        // Accessibility service. Do not open MainActivity for these commands:
-                        // doing so would cover WhatsApp and make its screen unavailable to swipe.
                         String gesture = detectSwipeDirection(spoken);
-                        if (backgroundListening && gesture != null && (continuousCommands || wake)) {
+                        if (backgroundListening && commandMode && gesture != null) {
                             boolean performed = JarvisAccessibilityService.scrollOrSwipe(gesture);
-                            wakeNotificationShown = false;
                             updateNotification(false);
                             scheduleRecognition(performed ? 650 : 1100);
-                        } else if (backgroundListening && !spoken.isEmpty() && (continuousCommands || wake)) {
+                        } else if (backgroundListening && commandMode && !spoken.isEmpty()) {
+                            // The existing VoiceInteraction flow routes normal commands
+                            // into JARVIS. When MainActivity moves back to background,
+                            // this service resumes command mode from SharedPreferences.
                             wakeNotificationShown = true;
                             stopBackgroundRecognition();
-                            assistantSessionRequested = JarvisVoiceInteractionService.requestSession(spoken);
+                            assistantSessionRequested =
+                                    JarvisVoiceInteractionService.requestSession(spoken);
                             updateNotification(true);
                             if (!assistantSessionRequested) {
-                                // Keep listening safely; the notification remains available
-                                // as a manual fallback when Android has not selected JARVIS.
                                 wakeNotificationShown = false;
                                 scheduleRecognition(1200);
                             }
-                        } else {
+                        } else if (backgroundListening && commandMode) {
                             scheduleRecognition(700);
                         }
                     }
@@ -244,10 +293,12 @@ public class WakeListeningService extends Service {
                     @Override public void onEvent(int eventType, android.os.Bundle params) {}
                 });
             }
+
             SharedPreferences prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
             String language = prefs.getString("voice_language", "hi-IN");
             Intent speech = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
             speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
             speech.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
@@ -260,15 +311,12 @@ public class WakeListeningService extends Service {
         }
     }
 
-    // Match direction and swipe words in either order, including common Hindi speech variants.
     private String detectSwipeDirection(String spoken) {
         if (spoken == null || spoken.isEmpty()) return null;
         boolean scrollCommand = spoken.contains("स्वाइप") || spoken.contains("स्क्रॉल")
                 || spoken.contains("स्क्रोल") || spoken.contains("scroll")
                 || spoken.contains("swipe");
         if (!scrollCommand) return null;
-
-        // Direction may be spoken before or after "scroll". If omitted, scroll down.
         if (spoken.contains("ऊपर") || spoken.contains("up")) return "up";
         if (spoken.contains("नीचे") || spoken.contains("down")) return "down";
         if (spoken.contains("बाएँ") || spoken.contains("बायें")
@@ -279,8 +327,6 @@ public class WakeListeningService extends Service {
     }
 
     private void resetRecognizerAfterError() {
-        // Xiaomi/Android speech engines can leave a recognizer stuck after an error.
-        // Recreate it before retrying instead of repeatedly restarting the same instance.
         if (recognizer != null) {
             try { recognizer.cancel(); } catch (Exception ignored) {}
             try { recognizer.destroy(); } catch (Exception ignored) {}
@@ -300,13 +346,14 @@ public class WakeListeningService extends Service {
     }
 
     @Override public void onTaskRemoved(Intent rootIntent) {
-        // Do not try to defeat Android's task/force-stop controls.
+        // Android task and force-stop controls remain under the user's control.
         super.onTaskRemoved(rootIntent);
     }
 
     @Override public void onDestroy() {
         backgroundListening = false;
-        stopBackgroundRecognition();
+        commandMode = false;
+        stopAllAudio();
         super.onDestroy();
     }
 
