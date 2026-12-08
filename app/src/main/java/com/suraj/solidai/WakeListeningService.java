@@ -14,6 +14,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
@@ -50,6 +51,7 @@ public class WakeListeningService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService answerExecutor = Executors.newSingleThreadExecutor();
     private ContinuousAudioEngine audioEngine;
+    private PowerManager.WakeLock cpuWakeLock;
     private TextToSpeech backgroundTts;
     private boolean ttsReady = false;
     private volatile boolean backgroundListening = false;
@@ -125,6 +127,7 @@ public class WakeListeningService extends Service {
             backgroundListening = false;
             commandMode = false;
             stopAudioEngine();
+            releaseCpuWakeLock();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -145,6 +148,7 @@ public class WakeListeningService extends Service {
             getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
                     .putBoolean("continuous_command_mode", false).apply();
             stopAudioEngine();
+            releaseCpuWakeLock();
             updateNotification(false);
             return START_NOT_STICKY;
         }
@@ -158,12 +162,32 @@ public class WakeListeningService extends Service {
             backgroundListening = true;
             commandMode = getSharedPreferences("solid_memory", MODE_PRIVATE)
                     .getBoolean("continuous_command_mode", false);
+            acquireCpuWakeLock();
             startAudioEngine();
             updateNotification(false);
             return START_STICKY;
         }
         updateNotification(false);
         return START_STICKY;
+    }
+
+    private void acquireCpuWakeLock() {
+        try {
+            PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+            if (power == null) return;
+            if (cpuWakeLock == null) {
+                cpuWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
+                        "JARVIS:ContinuousVoice");
+                cpuWakeLock.setReferenceCounted(false);
+            }
+            if (!cpuWakeLock.isHeld()) cpuWakeLock.acquire();
+        } catch (Exception ignored) {}
+    }
+
+    private void releaseCpuWakeLock() {
+        try {
+            if (cpuWakeLock != null && cpuWakeLock.isHeld()) cpuWakeLock.release();
+        } catch (Exception ignored) {}
     }
 
     private void startAudioEngine() {
@@ -488,6 +512,7 @@ public class WakeListeningService extends Service {
         backgroundListening = false;
         commandMode = false;
         stopAudioEngine();
+        releaseCpuWakeLock();
         answerExecutor.shutdownNow();
         if (backgroundTts != null) {
             backgroundTts.stop();
