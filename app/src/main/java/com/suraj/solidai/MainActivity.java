@@ -377,8 +377,9 @@ private Runnable listeningRestart;
         service.setAction(enabled ? WakeListeningService.ACTION_LISTEN_BACKGROUND
                                   : WakeListeningService.ACTION_PAUSE_BACKGROUND);
         try {
-            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
-            else startService(service);
+            // The foreground service is started while the Activity is visible.
+            // Lifecycle actions only update that already-running service.
+            startService(service);
         } catch (Exception e) {
             status("बैकग्राउंड वॉइस सेवा शुरू नहीं हो सकी");
         }
@@ -386,6 +387,14 @@ private Runnable listeningRestart;
 
     private void stopVoiceService() {
         stopService(new Intent(this, WakeListeningService.class));
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("jarvis_wake_detected", false)) {
+            awaitingCommand = true;
+        }
     }
 
     @Override protected void onResume() {
