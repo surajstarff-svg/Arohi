@@ -104,8 +104,13 @@ public class WakeListeningService extends Service {
         builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle(woke ? "JARVIS ने आपको सुन लिया" : "JARVIS voice mode active")
                 .setContentText(woke
-                        ? (assistantSessionRequested ? "JARVIS कमांड लेने के लिए खुल रहा है" : "टैप करें, फिर अपना कमांड बोलें")
-                        : (backgroundListening ? "बैकग्राउंड में केवल wake word सुन रहा है" : "ऐप खुला होने पर आवाज़ सुनता है"))
+                        ? (assistantSessionRequested ? "JARVIS कमांड लेने के लिए खुल रहा है" : "Default Assistant अनुमति दें या टैप करके खोलें")
+                        : (backgroundListening
+                            ? (getSharedPreferences("solid_memory", MODE_PRIVATE)
+                                .getBoolean("continuous_command_mode", false)
+                                ? "बैकग्राउंड में अगली कमांड सुन रहा है"
+                                : "बैकग्राउंड में केवल wake word सुन रहा है")
+                            : "ऐप खुला होने पर आवाज़ सुनता है"))
                 .setContentIntent(contentIntent)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_SERVICE)
@@ -149,14 +154,25 @@ public class WakeListeningService extends Service {
                     @Override public void onResults(android.os.Bundle results) {
                         recognitionRunning = false;
                         ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        String spoken = matches == null || matches.isEmpty() ? "" : matches.get(0).toLowerCase(Locale.ROOT);
+                        String spoken = matches == null || matches.isEmpty() ? ""
+                                : matches.get(0).trim().toLowerCase(Locale.ROOT);
+                        SharedPreferences prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
+                        boolean continuousCommands = prefs.getBoolean("continuous_command_mode", false);
                         boolean wake = spoken.contains("jarvis") || spoken.contains("जार्विस")
                                 || spoken.contains("जर्विस") || spoken.contains("हे जार्विस");
-                        if (wake && backgroundListening) {
+                        // Once the user has started a voice session, route each next utterance
+                        // as a command even when another app is in the foreground.
+                        if (backgroundListening && !spoken.isEmpty() && (continuousCommands || wake)) {
                             wakeNotificationShown = true;
                             stopBackgroundRecognition();
                             assistantSessionRequested = JarvisVoiceInteractionService.requestSession(spoken);
                             updateNotification(true);
+                            if (!assistantSessionRequested) {
+                                // Keep listening safely; the notification remains available
+                                // as a manual fallback when Android has not selected JARVIS.
+                                wakeNotificationShown = false;
+                                scheduleRecognition(1200);
+                            }
                         } else {
                             scheduleRecognition(300);
                         }
