@@ -1,59 +1,204 @@
 package com.suraj.solidai;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
-import android.content.pm.ServiceInfo;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+
+import java.util.ArrayList;
+import java.util.Locale;
 
 public class WakeListeningService extends Service {
+    public static final String ACTION_START = "com.suraj.solidai.voice.START";
+    public static final String ACTION_LISTEN_BACKGROUND = "com.suraj.solidai.voice.BACKGROUND";
+    public static final String ACTION_PAUSE_BACKGROUND = "com.suraj.solidai.voice.PAUSE";
+    public static final String ACTION_STOP = "com.suraj.solidai.voice.STOP";
+
     private static final String CHANNEL_ID = "jarvis_voice_session";
     private static final int NOTIFICATION_ID = 4102;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private SpeechRecognizer recognizer;
+    private boolean backgroundListening = false;
+    private boolean recognitionRunning = false;
+    private boolean wakeNotificationShown = false;
+    private Runnable restartRunnable;
 
     @Override public void onCreate() {
         super.onCreate();
+        createChannel();
+        startForeground(NOTIFICATION_ID, buildNotification(false));
+    }
+
+    private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID, "JARVIS voice session", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Shows when JARVIS voice mode is active");
+            channel.setDescription("जब JARVIS का माइक्रोफोन मोड चालू हो, यह सूचना दिखती है");
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.createNotificationChannel(channel);
         }
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        Intent openApp = new Intent(this, MainActivity.class);
-        openApp.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent contentIntent = PendingIntent.getActivity(this, 4102, openApp, pendingFlags);
-
-        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-        Notification notification = builder
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("JARVIS voice mode active")
-                .setContentText("Voice session चालू है — ऐप में जाकर इसे बंद करें")
-                .setContentIntent(contentIntent)
-                .setOngoing(true)
-                .setCategory(Notification.CATEGORY_SERVICE)
-                .build();
-
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        String action = intent == null ? ACTION_START : intent.getAction();
+        if (ACTION_STOP.equals(action)) {
+            getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
+                    .putBoolean("voice_enabled", false).apply();
+            stopBackgroundRecognition();
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_PAUSE_BACKGROUND.equals(action)) {
+            backgroundListening = false;
+            stopBackgroundRecognition();
+            updateNotification(false);
+        } else if (ACTION_LISTEN_BACKGROUND.equals(action)) {
+            if (hasMicrophonePermission() && SpeechRecognizer.isRecognitionAvailable(this)) {
+                backgroundListening = true;
+                wakeNotificationShown = false;
+                updateNotification(false);
+                scheduleRecognition(350);
+            } else {
+                backgroundListening = false;
+                updateNotification(false);
+            }
         } else {
-            startForeground(NOTIFICATION_ID, notification);
+            updateNotification(false);
         }
         return START_STICKY;
     }
 
-    @Override public IBinder onBind(Intent intent) {
-        return null;
+    private boolean hasMicrophonePermission() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
+
+    private Notification buildNotification(boolean woke) {
+        Intent openApp = new Intent(this, MainActivity.class);
+        openApp.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if (woke) openApp.putExtra("jarvis_wake_detected", true);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent contentIntent = PendingIntent.getActivity(this, 4102, openApp, flags);
+
+        Intent stop = new Intent(this, WakeListeningService.class);
+        stop.setAction(ACTION_STOP);
+        PendingIntent stopIntent = PendingIntent.getService(this, 4103, stop, flags);
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle(woke ? "JARVIS ने आपको सुन लिया" : "JARVIS voice mode active")
+                .setContentText(woke
+                        ? "टैप करें, फिर अपना कमांड बोलें"
+                        : (backgroundListening ? "बैकग्राउंड में केवल wake word सुन रहा है" : "ऐप खुला होने पर आवाज़ सुनता है"))
+                .setContentIntent(contentIntent)
+                .setOngoing(true)
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .addAction(android.R.drawable.ic_media_pause, "वॉइस बंद करें", stopIntent);
+        return builder.build();
+    }
+
+    private void updateNotification(boolean woke) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(woke));
+    }
+
+    private void scheduleRecognition(long delay) {
+        if (!backgroundListening || wakeNotificationShown) return;
+        if (restartRunnable != null) handler.removeCallbacks(restartRunnable);
+        restartRunnable = () -> {
+            restartRunnable = null;
+            beginRecognition();
+        };
+        handler.postDelayed(restartRunnable, delay);
+    }
+
+    private void beginRecognition() {
+        if (!backgroundListening || recognitionRunning || !hasMicrophonePermission()) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return;
+        try {
+            if (recognizer == null) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                recognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(android.os.Bundle params) {
+                        recognitionRunning = true;
+                    }
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onBufferReceived(byte[] buffer) {}
+                    @Override public void onEndOfSpeech() { recognitionRunning = false; }
+                    @Override public void onError(int error) {
+                        recognitionRunning = false;
+                        scheduleRecognition(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1500 : 900);
+                    }
+                    @Override public void onResults(android.os.Bundle results) {
+                        recognitionRunning = false;
+                        ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        String spoken = matches == null || matches.isEmpty() ? "" : matches.get(0).toLowerCase(Locale.ROOT);
+                        boolean wake = spoken.contains("jarvis") || spoken.contains("जार्विस")
+                                || spoken.contains("जर्विस") || spoken.contains("हे जार्विस");
+                        if (wake && backgroundListening) {
+                            wakeNotificationShown = true;
+                            updateNotification(true);
+                            stopBackgroundRecognition();
+                        } else {
+                            scheduleRecognition(300);
+                        }
+                    }
+                    @Override public void onPartialResults(android.os.Bundle partialResults) {}
+                    @Override public void onEvent(int eventType, android.os.Bundle params) {}
+                });
+            }
+            SharedPreferences prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
+            String language = prefs.getString("voice_language", "hi-IN");
+            Intent speech = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
+            speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language);
+            speech.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            speech.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            recognitionRunning = true;
+            recognizer.startListening(speech);
+        } catch (Exception ignored) {
+            recognitionRunning = false;
+            scheduleRecognition(1500);
+        }
+    }
+
+    private void stopBackgroundRecognition() {
+        if (restartRunnable != null) handler.removeCallbacks(restartRunnable);
+        restartRunnable = null;
+        recognitionRunning = false;
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) {}
+            try { recognizer.destroy(); } catch (Exception ignored) {}
+            recognizer = null;
+        }
+    }
+
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        // Do not try to defeat Android's task/force-stop controls.
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override public void onDestroy() {
+        backgroundListening = false;
+        stopBackgroundRecognition();
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
 }
