@@ -356,6 +356,11 @@ public class WakeListeningService extends Service {
         return true;
     }
 
+    private boolean isRestrictedAppName(String label, String packageName) {
+        String value = (label + " " + packageName).toLowerCase(Locale.ROOT);
+        return value.matches("(?s).*(casino|gambling|poker|slots|adult|porn|xxx|vape|cigarette|tobacco|liquor|alcohol|cannabis|marijuana|weed|steroid|जुआ|शराब|नशा|अश्लील|वयस्क).*");
+    }
+
     private boolean openGenericInstalledApp(String target) {
         Intent query = new Intent(Intent.ACTION_MAIN);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -367,6 +372,7 @@ public class WakeListeningService extends Service {
         for (ResolveInfo info : installed) {
             if (info.activityInfo == null) continue;
             String label = info.loadLabel(getPackageManager()).toString();
+            if (isRestrictedAppName(label, info.activityInfo.packageName)) continue;
             String norm = label.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
             int score = norm.equals(wanted) ? 100 : (norm.startsWith(wanted) || wanted.startsWith(norm) ? 70 : 0);
             if (score > bestScore) { best = info; bestScore = score; tie = false; }
