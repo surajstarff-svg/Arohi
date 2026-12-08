@@ -40,6 +40,7 @@ public class WakeListeningService extends Service {
     public static final String ACTION_STOP = "com.suraj.solidai.voice.STOP";
     public static final String ACTION_TRANSCRIPT = "com.suraj.solidai.voice.TRANSCRIPT";
     public static final String ACTION_REPLY = "com.suraj.solidai.voice.REPLY";
+    public static final String ACTION_STATUS = "com.suraj.solidai.voice.STATUS";
     public static final String ACTION_SPEECH_START = "com.suraj.solidai.voice.SPEECH_START";
     public static final String ACTION_SPEECH_END = "com.suraj.solidai.voice.SPEECH_END";
 
@@ -158,6 +159,7 @@ public class WakeListeningService extends Service {
                 backgroundListening = false;
                 stopAudioEngine();
                 releaseCpuWakeLock();
+                broadcast(ACTION_STATUS, "माइक्रोफोन अनुमति नहीं मिली — Android Settings में जाँचें");
                 updateNotification(false);
                 return START_NOT_STICKY;
             }
@@ -203,10 +205,12 @@ public class WakeListeningService extends Service {
                 if (replySpeaking && readyEngine != null) readyEngine.setSpeaking(true);
                 updateNotification(false);
                 latestReply = "JARVIS तैयार है — “Hey JARVIS” कहें";
+                broadcast(ACTION_STATUS, "माइक्रोफोन चालू है — अब बोलिए: Hey JARVIS");
                 updateNotification(false);
             }
             @Override public void onModelDownload(String message) {
                 latestReply = message;
+                broadcast(ACTION_STATUS, message);
                 updateNotification(false);
             }
             @Override public void onTranscript(String text) {
@@ -214,6 +218,7 @@ public class WakeListeningService extends Service {
             }
             @Override public void onError(String message) {
                 latestReply = message;
+                broadcast(ACTION_STATUS, message);
                 updateNotification(false);
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED) {
