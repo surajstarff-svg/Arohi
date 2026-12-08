@@ -30,6 +30,23 @@ public class JarvisAccessibilityService extends AccessibilityService {
   if(wanted.equals(normal(t==null?"":t.toString()))||wanted.equals(normal(d==null?"":d.toString())))out.add(AccessibilityNodeInfo.obtain(n));
   for(int i=0;i<n.getChildCount()&&out.size()<=1;i++)collect(n.getChild(i),wanted,out);
  }
+ public static boolean swipe(String direction){
+  JarvisAccessibilityService s=instance;
+  if(s==null||direction==null)return false;
+  android.util.DisplayMetrics dm=s.getResources().getDisplayMetrics();
+  float w=dm.widthPixels,h=dm.heightPixels,cx=w*0.5f,cy=h*0.5f;
+  float sx=cx,sy=h*0.78f,ex=cx,ey=h*0.22f;
+  switch(direction){
+   case "down": sy=h*0.22f;ey=h*0.78f;break;
+   case "left": sx=w*0.82f;ex=w*0.18f;sy=cy;ey=cy;break;
+   case "right": sx=w*0.18f;ex=w*0.82f;sy=cy;ey=cy;break;
+   case "up": break;
+   default:return false;
+  }
+  Path path=new Path();path.moveTo(sx,sy);path.lineTo(ex,ey);
+  GestureDescription.StrokeDescription stroke=new GestureDescription.StrokeDescription(path,0,420);
+  return s.dispatchGesture(new GestureDescription.Builder().addStroke(stroke).build(),null,null);
+ }
  public static boolean typeIntoFocusedField(String value){
   JarvisAccessibilityService s=instance;if(s==null||value==null||value.length()>2000)return false;
   AccessibilityNodeInfo root=s.getRootInActiveWindow();if(root==null)return false;
