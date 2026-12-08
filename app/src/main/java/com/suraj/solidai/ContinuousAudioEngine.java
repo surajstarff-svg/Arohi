@@ -74,12 +74,12 @@ public final class ContinuousAudioEngine {
                 File dir = new File(app.getFilesDir(), "jarvis_asr");
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("मॉडल फ़ोल्डर नहीं बन पाया");
                 File encoder = ensureFile(dir, "tiny-encoder.int8.onnx",
-                        MODEL_BASE + "tiny-encoder.int8.onnx", 1000000L);
+                        MODEL_BASE + "tiny-encoder.int8.onnx", 12000000L);
                 File decoder = ensureFile(dir, "tiny-decoder.int8.onnx",
-                        MODEL_BASE + "tiny-decoder.int8.onnx", 10000000L);
+                        MODEL_BASE + "tiny-decoder.int8.onnx", 85000000L);
                 File tokens = ensureFile(dir, "tiny-tokens.txt",
-                        MODEL_BASE + "tiny-tokens.txt", 100000L);
-                File vadFile = ensureFile(dir, "silero_vad.onnx", VAD_URL, 100000L);
+                        MODEL_BASE + "tiny-tokens.txt", 750000L);
+                File vadFile = ensureFile(dir, "silero_vad.onnx", VAD_URL, 1000000L);
 
                 OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
                 whisper.setEncoder(encoder.getAbsolutePath());
@@ -90,7 +90,7 @@ public final class ContinuousAudioEngine {
                 OfflineModelConfig model = new OfflineModelConfig();
                 model.setWhisper(whisper);
                 model.setTokens(tokens.getAbsolutePath());
-                model.setNumThreads(Math.max(2, Math.min(4,
+                model.setNumThreads(Math.max(2, Math.min(3,
                         Runtime.getRuntime().availableProcessors() / 2)));
                 model.setDebug(false);
                 model.setProvider("cpu");
