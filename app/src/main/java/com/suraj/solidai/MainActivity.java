@@ -340,27 +340,45 @@ private Runnable listeningRestart;
         chat.append(who + ":\n" + text + "\n\n");
     }
 
-    private void speak(String text) {
-        if (ttsReady) {
-            String id = "arohi_" + (++utteranceCounter);
-            isSpeaking = true;
-            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-                @Override public void onStart(String utteranceId) {}
-                @Override public void onDone(String utteranceId) {
-                    mainHandler.post(() -> {
-                        isSpeaking = false;
-                        scheduleListening(650);
-                    });
-                }
-                @Override public void onError(String utteranceId) {
-                    mainHandler.post(() -> {
-                        isSpeaking = false;
-                        scheduleListening(650);
-                    });
-                }
-            });
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
+    private void resumeCorrectMicrophoneOwner() {
+        if (!voiceLoopEnabled) return;
+        if (activityResumed) {
+            setBackgroundWakeListening(false);
+            scheduleListening(700);
+        } else {
+            // The foreground service owns the microphone while another app is visible.
+            setBackgroundWakeListening(true);
         }
+    }
+
+    private void speak(String text) {
+        if (!voiceLoopEnabled) return;
+        // Never let Android's background recognizer and foreground TTS/recognizer
+        // compete for the microphone/audio focus.
+        setBackgroundWakeListening(false);
+        if (!ttsReady) {
+            isSpeaking = false;
+            mainHandler.postDelayed(this::resumeCorrectMicrophoneOwner, 500);
+            return;
+        }
+        String id = "arohi_" + (++utteranceCounter);
+        isSpeaking = true;
+        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+            @Override public void onStart(String utteranceId) {}
+            @Override public void onDone(String utteranceId) {
+                mainHandler.post(() -> {
+                    isSpeaking = false;
+                    resumeCorrectMicrophoneOwner();
+                });
+            }
+            @Override public void onError(String utteranceId) {
+                mainHandler.post(() -> {
+                    isSpeaking = false;
+                    resumeCorrectMicrophoneOwner();
+                });
+            }
+        });
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
     }
 
     private void scheduleListening(long delayMs) {
@@ -940,6 +958,7 @@ private Runnable listeningRestart;
                 q.contains("stop listening") || q.contains("go to sleep") ||
                 q.equals("sleep") || q.contains("shut down listening")) {
             voiceLoopEnabled = false;
+            prefs.edit().putBoolean("voice_enabled", false).apply();
             awaitingCommand = false;
             if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
             listeningRestart = null;
@@ -947,8 +966,10 @@ private Runnable listeningRestart;
             if (recognizer != null) {
                 try { recognizer.cancel(); } catch (Exception ignored) {}
             }
-            status("JARVIS स्लीप मोड में है — दोबारा शुरू करने के लिए ऐप खोलें");
-            reply("जी सर। मैं अब सुनना बंद कर रही हूँ। जब आप दोबारा ऐप खोलेंगे, मैं फिर तैयार रहूँगी।");
+            stopVoiceService();
+            status("JARVIS स्लीप मोड में है");
+            addLine("JARVIS", "जी सर। मैंने सुनना बंद कर दिया है।");
+            if (ttsReady) tts.speak("जी सर। मैंने सुनना बंद कर दिया है।", TextToSpeech.QUEUE_FLUSH, null, "jarvis_sleep_ack");
             return;
         }
 
