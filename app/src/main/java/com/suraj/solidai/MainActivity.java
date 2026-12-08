@@ -412,7 +412,16 @@ private Runnable listeningRestart;
 
     @Override protected void onStop() {
         super.onStop();
-        if (voiceLoopEnabled && !isFinishing()) setBackgroundWakeListening(true);
+        if (voiceLoopEnabled && !isFinishing()) {
+            if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+            listeningRestart = null;
+            if (recognizer != null) {
+                try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
+                recognizer = null;
+            }
+            recognitionActive = false;
+            setBackgroundWakeListening(true);
+        }
     }
 
     private void startListening() {
