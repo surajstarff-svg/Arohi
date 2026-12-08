@@ -808,8 +808,11 @@ private Runnable listeningRestart;
         if (normalized.equals("यूट्यूब") || normalized.equals("युट्यूब")
                 || normalized.equals("यूटुब") || normalized.equals("युटुब")) return "youtube";
         if (normalized.equals("व्हाट्सएप") || normalized.equals("व्हाट्सअप")
-                || normalized.equals("व्हाट्सऐप") || normalized.equals("व्हाट्सएपबिजनेस")) {
-            return normalized.equals("व्हाट्सएपबिजनेस") ? "whatsappbusiness" : "whatsapp";
+                || normalized.equals("व्हाट्सऐप") || normalized.equals("वाट्सएप")
+                || normalized.equals("वाट्सअप") || normalized.equals("वॉट्सएप")
+                || normalized.equals("वाट्सऐप") || normalized.equals("व्हाट्सएपबिजनेस")
+                || normalized.equals("व्हाट्सअपबिजनेस") || normalized.equals("व्हाट्सऐपबिजनेस")) {
+            return (normalized.contains("बिजनेस")) ? "whatsappbusiness" : "whatsapp";
         }
         if (normalized.equals("फेसबुक")) return "facebook";
         if (normalized.equals("इंस्टाग्राम")) return "instagram";
@@ -852,9 +855,15 @@ private Runnable listeningRestart;
 
         // Resolve WhatsApp directly first. MIUI may omit some launcher activities
         // from a generic launcher query even when the app is installed.
-        if (wanted.equals("whatsapp")) {
+        if (wanted.equals("whatsapp") || wanted.equals("whatsap") || wanted.equals("whatsup")
+                || wanted.equals("व्हाट्सएप") || wanted.equals("वाट्सएप")) {
             openInstalledApp(new String[]{"com.whatsapp", "com.whatsapp.w4b"},
                     "WhatsApp", "https://www.whatsapp.com/");
+            return true;
+        }
+        if (wanted.equals("whatsappbusiness")) {
+            openInstalledApp(new String[]{"com.whatsapp.w4b", "com.whatsapp"},
+                    "WhatsApp Business", "https://www.whatsapp.com/business/");
             return true;
         }
 
@@ -1453,41 +1462,50 @@ private Runnable listeningRestart;
             else if (normalized.contains("दाएँ") || normalized.contains("दायें")
                     || normalized.contains("दाएं") || normalized.contains("right")) direction = "right";
             else direction = "down";
-        }
-        if (direction != null) {
-            final String swipeDirection = direction;
-            String directionHindi = direction.equals("up") ? "ऊपर" : direction.equals("down") ? "नीचे" : direction.equals("left") ? "बाएँ" : "दाएँ";
-            new AlertDialog.Builder(this).setTitle("स्क्रीन स्वाइप की पुष्टि")
-                    .setMessage("क्या JARVIS स्क्रीन को " + directionHindi + " स्वाइप करे?")
-                    .setPositiveButton("हाँ, स्वाइप करो", (d, w) -> {
-                        if (!isAccessibilityEnabled()) { showAccessibilitySetup(); return; }
-                        boolean ok = JarvisAccessibilityService.swipe(swipeDirection);
-                        reply(ok ? "स्क्रीन स्वाइप कर दिया।" : "स्वाइप नहीं हो सका। Accessibility अनुमति और सक्रिय स्क्रीन जाँचें।");
-                    }).setNegativeButton("रद्द करें", null).show();
+
+            if (!isAccessibilityEnabled()) {
+                reply("स्क्रीन स्क्रॉल करने के लिए पहले Settings में JARVIS की Accessibility अनुमति चालू करें।");
+                showAccessibilitySetup();
+                return true;
+            }
+            boolean ok = JarvisAccessibilityService.scrollOrSwipe(direction);
+            String directionHindi = direction.equals("up") ? "ऊपर" : direction.equals("down") ? "नीचे"
+                    : direction.equals("left") ? "बाएँ" : "दाएँ";
+            reply(ok ? "स्क्रीन " + directionHindi + " स्क्रॉल कर दी।"
+                    : "स्क्रॉल नहीं हो सका। Accessibility अनुमति और सक्रिय स्क्रीन जाँचें।");
             return true;
         }
-        java.util.regex.Matcher click = java.util.regex.Pattern.compile(
-                "(?:इस स्क्रीन पर\\s*)?(.+?)\\s*(?:पर\\s*)?(?:क्लिक करो|क्लिक करें|click|tap)",
+
+        // Voice commands may say "Suraj Porwal par dabao", "click Suraj Porwal",
+        // or "Suraj Porwal par tap karo". Only a unique visible label is actionable.
+        java.util.regex.Matcher clickSuffix = java.util.regex.Pattern.compile(
+                "^(?:इस स्क्रीन पर\\s*)?(.+?)\\s*(?:पर\\s*)?(?:क्लिक करो|क्लिक करें|क्लिक|दबाओ|दबा दो|दबाएँ|दबाइए|प्रेस करो|प्रेस|click|tap|press)(?:\\s*करो|\\s*करें)?$",
                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
-        if (click.matches() && (normalized.contains("क्लिक") || normalized.contains("click") || normalized.contains("tap"))) {
-            String target = click.group(1).trim();
-            if (target.isEmpty()) return false;
-            new AlertDialog.Builder(this).setTitle("क्लिक की पुष्टि")
-                    .setMessage("क्या JARVIS स्क्रीन पर “" + target + "” विकल्प क्लिक करे?")
-                    .setPositiveButton("हाँ, क्लिक करो", (d, w) -> {
-                        if (!isAccessibilityEnabled()) { showAccessibilitySetup(); return; }
-                        boolean ok = JarvisAccessibilityService.clickVisibleText(target);
-                        reply(ok ? "निर्दिष्ट विकल्प क्लिक कर दिया।" : "विकल्प नहीं मिला या एक से अधिक मेल मिले।");
-                    }).setNegativeButton("रद्द करें", null).show();
+        java.util.regex.Matcher clickPrefix = java.util.regex.Pattern.compile(
+                "^(?:click|tap|press)\\s+(.+?)$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
+        String target = null;
+        if (clickSuffix.matches()) target = clickSuffix.group(1).trim();
+        else if (clickPrefix.matches()) target = clickPrefix.group(1).trim();
+
+        if (target != null && !target.isEmpty()) {
+            if (!isAccessibilityEnabled()) {
+                reply("स्क्रीन पर टैप करने के लिए पहले Settings में JARVIS की Accessibility अनुमति चालू करें।");
+                showAccessibilitySetup();
+                return true;
+            }
+            boolean ok = JarvisAccessibilityService.clickVisibleText(target);
+            reply(ok ? "स्क्रीन पर “" + target + "” दबा दिया।"
+                    : "“" + target + "” नाम का एक साफ़ और अकेला क्लिक करने योग्य विकल्प नहीं मिला।");
             return true;
         }
+
         java.util.regex.Matcher type = java.util.regex.Pattern.compile(
                 "(?:फोकस किए गए बॉक्स में|खुले टेक्स्ट बॉक्स में)\\s*(.+?)\\s*(?:लिखो|लिखें|type)",
                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
         if (type.matches()) {
             String value = type.group(1).trim();
             new AlertDialog.Builder(this).setTitle("टेक्स्ट लिखने की पुष्टि")
-                    .setMessage("क्या JARVIS फोकस किए गए सामान्य टेक्स्ट बॉक्स में यह लिखे?\n\n" + value)
+                    .setMessage("क्या JARVIS फोकस किए गए सामान्य टेक्स्ट बॉक्स में यह लिखे?\\n\\n" + value)
                     .setPositiveButton("हाँ, लिखो", (d, w) -> {
                         if (!isAccessibilityEnabled()) { showAccessibilitySetup(); return; }
                         boolean ok = JarvisAccessibilityService.typeIntoFocusedField(value);
@@ -1497,7 +1515,6 @@ private Runnable listeningRestart;
         }
         return false;
     }
-
 
     private void askAI(String question) {
     if (waitingForAI) {
