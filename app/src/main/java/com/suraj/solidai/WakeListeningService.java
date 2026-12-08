@@ -161,9 +161,20 @@ public class WakeListeningService extends Service {
                         boolean continuousCommands = prefs.getBoolean("continuous_command_mode", false);
                         boolean wake = spoken.contains("jarvis") || spoken.contains("जार्विस")
                                 || spoken.contains("जर्विस") || spoken.contains("हे जार्विस");
-                        // Once the user has started a voice session, route each next utterance
-                        // as a command even when another app is in the foreground.
-                        if (backgroundListening && !spoken.isEmpty() && (continuousCommands || wake)) {
+                        // Execute simple screen-scroll gestures directly through the enabled
+                        // Accessibility service. Do not open MainActivity for these commands:
+                        // doing so would cover WhatsApp and make its screen unavailable to swipe.
+                        String gesture = null;
+                        if (spoken.matches("(?s).*(ऊपर|up).*(स्वाइप|स्क्रॉल|swipe|scroll).*")) gesture = "up";
+                        else if (spoken.matches("(?s).*(नीचे|down).*(स्वाइप|स्क्रॉल|swipe|scroll).*")) gesture = "down";
+                        else if (spoken.matches("(?s).*(बाएँ|बायें|left).*(स्वाइप|swipe|scroll).*")) gesture = "left";
+                        else if (spoken.matches("(?s).*(दाएँ|दायें|right).*(स्वाइप|swipe|scroll).*")) gesture = "right";
+                        if (backgroundListening && continuousCommands && gesture != null) {
+                            boolean performed = JarvisAccessibilityService.swipe(gesture);
+                            wakeNotificationShown = false;
+                            updateNotification(false);
+                            scheduleRecognition(performed ? 650 : 1100);
+                        } else if (backgroundListening && !spoken.isEmpty() && (continuousCommands || wake)) {
                             wakeNotificationShown = true;
                             stopBackgroundRecognition();
                             assistantSessionRequested = JarvisVoiceInteractionService.requestSession(spoken);
