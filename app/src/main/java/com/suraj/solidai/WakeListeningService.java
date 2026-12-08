@@ -156,6 +156,8 @@ public class WakeListeningService extends Service {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
                 backgroundListening = false;
+                stopAudioEngine();
+                releaseCpuWakeLock();
                 updateNotification(false);
                 return START_NOT_STICKY;
             }
@@ -197,7 +199,8 @@ public class WakeListeningService extends Service {
         audioEngine = new ContinuousAudioEngine(this, new ContinuousAudioEngine.Listener() {
             @Override public void onReady() {
                 if (!backgroundListening) return;
-                if (replySpeaking) audioEngine.setSpeaking(true);
+                ContinuousAudioEngine readyEngine = audioEngine;
+                if (replySpeaking && readyEngine != null) readyEngine.setSpeaking(true);
                 updateNotification(false);
                 latestReply = "JARVIS तैयार है — “Hey JARVIS” कहें";
                 updateNotification(false);
@@ -212,7 +215,12 @@ public class WakeListeningService extends Service {
             @Override public void onError(String message) {
                 latestReply = message;
                 updateNotification(false);
-                if (!message.startsWith("आवाज़ समझने में समस्या")) {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    backgroundListening = false;
+                    stopAudioEngine();
+                    releaseCpuWakeLock();
+                } else if (!message.startsWith("आवाज़ समझने में समस्या")) {
                     scheduleEngineRetry();
                 }
             }
