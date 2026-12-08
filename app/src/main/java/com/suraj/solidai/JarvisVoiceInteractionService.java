@@ -26,10 +26,13 @@ public class JarvisVoiceInteractionService extends VoiceInteractionService {
         Bundle args = new Bundle();
         args.putBoolean("jarvis_wake_detected", true);
         String command = transcript == null ? "" : transcript;
-        command = command.replaceAll("(?i)hey\\s+jarvis|jarvis", " ");
+        command = command.replaceAll("(?i)hey\\s+jarvis|jarvis|hey\\s+arohi|arohi", " ");
         command = command.replace("हे जार्विस", " ")
                 .replace("जार्विस", " ")
                 .replace("जर्विस", " ")
+                .replace("हे आरोही", " ")
+                .replace("आरोही", " ")
+                .replace("अरोही", " ")
                 .replaceAll("^[\\s,，:;.!?।-]+|[\\s,，:;.!?।-]+$", "")
                 .trim();
         if (!command.isEmpty()) args.putString("jarvis_initial_command", command);

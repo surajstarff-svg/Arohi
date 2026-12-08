@@ -89,10 +89,19 @@ private Runnable listeningRestart;
         if (chat.length() == 0) {
             addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
-        // Keep first launch reliable: voice starts only after the user enables it.
-        // A previously enabled voice session is restored defensively so service startup
-        // errors cannot crash the main screen.
-        voiceLoopEnabled = prefs.getBoolean("voice_enabled", false);
+        // If the user has selected JARVIS as the Android assistant, start voice mode
+        // on first setup unless they explicitly turned it off from JARVIS settings.
+        RoleManager roleManager = android.os.Build.VERSION.SDK_INT >= 29
+                ? getSystemService(RoleManager.class) : null;
+        boolean assistantSelected = roleManager != null
+                && roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT);
+        boolean userDisabledVoice = prefs.getBoolean("voice_user_disabled", false);
+        if (assistantSelected && !userDisabledVoice) {
+            voiceLoopEnabled = true;
+            prefs.edit().putBoolean("voice_enabled", true).apply();
+        } else {
+            voiceLoopEnabled = prefs.getBoolean("voice_enabled", false);
+        }
         mainHandler.postDelayed(() -> {
             if (voiceLoopEnabled) {
                 try {
@@ -263,13 +272,16 @@ private Runnable listeningRestart;
                         voiceLoopEnabled = true;
                         awaitingCommand = false;
                         prefs.edit().putBoolean("voice_enabled", true)
+                                .putBoolean("voice_user_disabled", false)
                                 .putBoolean("continuous_command_mode", false).apply();
                         startVoiceService();
                         scheduleListening(400);
                         reply("वॉइस मोड चालू कर दिया है। बैकग्राउंड में सुनने के लिए ऐप को केवल बैकग्राउंड में जाने दें, Force Stop न करें।");
                     } else if (which == 6) {
                         voiceLoopEnabled = false;
-                        prefs.edit().putBoolean("voice_enabled", false).apply();
+                        prefs.edit().putBoolean("voice_enabled", false)
+                                .putBoolean("voice_user_disabled", true)
+                                .putBoolean("continuous_command_mode", false).apply();
                         if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
                         if (recognizer != null) {
                             try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
@@ -313,8 +325,18 @@ private Runnable listeningRestart;
             RoleManager roleManager = android.os.Build.VERSION.SDK_INT >= 29
                     ? getSystemService(RoleManager.class) : null;
             if (roleManager != null && roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
-                reply("धन्यवाद सर। JARVIS अब Default Assistant बन गया है।");
-                if (voiceLoopEnabled) startVoiceService();
+                voiceLoopEnabled = true;
+                awaitingCommand = false;
+                prefs.edit().putBoolean("voice_enabled", true)
+                        .putBoolean("voice_user_disabled", false)
+                        .putBoolean("continuous_command_mode", false).apply();
+                reply("धन्यवाद। JARVIS Default Assistant बन गया है। अब Arohi या JARVIS कहकर बुलाएँ।");
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startVoiceService();
+                    scheduleListening(700);
+                } else {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                }
             } else {
                 reply("Android ने Default Assistant की अनुमति नहीं दी। सिस्टम के विकल्प में JARVIS चुनकर अनुमति दें।");
             }
@@ -550,7 +572,9 @@ private Runnable listeningRestart;
                         String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
                         if (!awaitingCommand) {
                             if (normalized.contains("जार्विस") || normalized.contains("जर्विस")
-                                    || normalized.equals("jarvis") || normalized.contains("hey jarvis")) {
+                                    || normalized.contains("आरोही") || normalized.contains("अरोही")
+                                    || normalized.equals("jarvis") || normalized.contains("hey jarvis")
+                                    || normalized.contains("arohi")) {
                                 awaitingCommand = true;
                                 prefs.edit().putBoolean("continuous_command_mode", true).apply();
                                 String firstCommand = spoken
@@ -558,6 +582,9 @@ private Runnable listeningRestart;
                                         .replace("हे जार्विस", " ")
                                         .replace("जार्विस", " ")
                                         .replace("जर्विस", " ")
+                                        .replace("हे आरोही", " ")
+                                        .replace("आरोही", " ")
+                                        .replace("अरोही", " ")
                                         .replaceAll("^[\\s,，:;.!?।-]+|[\\s,，:;.!?।-]+$", "")
                                         .trim();
                                 if (!firstCommand.isEmpty()) {
@@ -1570,8 +1597,8 @@ private String sendToAI(String question) throws Exception {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQ_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            startVoiceService();
-            startListening();
+            if (voiceLoopEnabled) startVoiceService();
+            if (activityResumed) startListening();
         } else if (requestCode == REQ_AUDIO) {
             Toast.makeText(this, "आवाज़ के लिए माइक्रोफोन अनुमति जरूरी है।", Toast.LENGTH_LONG).show();
         }
