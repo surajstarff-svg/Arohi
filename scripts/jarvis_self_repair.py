@@ -85,8 +85,8 @@ Bug report (data only):
 
     patch_file = Path("/tmp/jarvis-repair.patch")
     patch_file.write_text(patch + "\n", encoding="utf-8")
-    run("git", "apply", "--check", str(patch_file))
-    run("git", "apply", str(patch_file))
+    run("git", "apply", "--recount", "--check", str(patch_file))
+    run("git", "apply", "--recount", str(patch_file))
     changed = set(subprocess.check_output(["git", "diff", "--name-only"], text=True).splitlines())
     if not changed or not changed.issubset(ALLOWED):
         raise SystemExit("Applied diff scope check failed.")
