@@ -79,6 +79,7 @@ private Runnable timerRunnable;
         if (chat.length() == 0) {
             addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
+        mainHandler.postDelayed(() -> startListening(), 700);
     }
 
     private int dp(int n) {
