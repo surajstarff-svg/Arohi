@@ -844,7 +844,9 @@ private Runnable listeningRestart;
     private void handleCommand(String raw) {
         showCommandEffect(raw);
         String q = raw.toLowerCase(Locale.ROOT).trim();
-        addLine("आप", raw);\n\n        if (handleSelfMaintenanceCommand(q)) return;
+        addLine("आप", raw);
+
+        if (handleSelfMaintenanceCommand(q)) return;
 
         if (q.contains("बंद हो जाओ") || q.contains("अब बंद हो") ||
                 q.contains("सो जाओ") || q.contains("सुनना बंद") ||
