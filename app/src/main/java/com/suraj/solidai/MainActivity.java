@@ -86,9 +86,14 @@ private Runnable listeningRestart;
         if (chat.length() == 0) {
             addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
+        voiceLoopEnabled = prefs.getBoolean("voice_enabled", true);
         mainHandler.postDelayed(() -> {
-            startVoiceService();
-            startListening();
+            if (voiceLoopEnabled) {
+                startVoiceService();
+                startListening();
+            } else {
+                status("वॉइस मोड बंद है");
+            }
         }, 700);
     }
 
@@ -222,7 +227,7 @@ private Runnable listeningRestart;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति"};
+        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "वॉइस मोड चालू करें", "वॉइस मोड बंद करें"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
@@ -242,6 +247,24 @@ private Runnable listeningRestart;
                         showTeamWorkspace();
                     } else if (which == 4) {
                         showAccessibilitySetup();
+                    } else if (which == 5) {
+                        voiceLoopEnabled = true;
+                        prefs.edit().putBoolean("voice_enabled", true).apply();
+                        startVoiceService();
+                        scheduleListening(400);
+                        reply("वॉइस मोड चालू कर दिया है। बैकग्राउंड में सुनने के लिए ऐप को केवल बैकग्राउंड में जाने दें, Force Stop न करें।");
+                    } else if (which == 6) {
+                        voiceLoopEnabled = false;
+                        prefs.edit().putBoolean("voice_enabled", false).apply();
+                        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+                        if (recognizer != null) {
+                            try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
+                            recognizer = null;
+                        }
+                        recognitionActive = false;
+                        stopVoiceService();
+                        status("वॉइस मोड बंद है");
+                        reply("वॉइस मोड बंद कर दिया है।");
                     }
                 }).setNegativeButton("बंद करें", null).show();
     }
@@ -341,26 +364,63 @@ private Runnable listeningRestart;
     }
 
     private void startVoiceService() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        if (!voiceLoopEnabled || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
         Intent service = new Intent(this, WakeListeningService.class);
+        service.setAction(WakeListeningService.ACTION_START);
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
         else startService(service);
+    }
+
+    private void setBackgroundWakeListening(boolean enabled) {
+        if (!voiceLoopEnabled) return;
+        Intent service = new Intent(this, WakeListeningService.class);
+        service.setAction(enabled ? WakeListeningService.ACTION_LISTEN_BACKGROUND
+                                  : WakeListeningService.ACTION_PAUSE_BACKGROUND);
+        try {
+            // The foreground service is started while the Activity is visible.
+            // Lifecycle actions only update that already-running service.
+            startService(service);
+        } catch (Exception e) {
+            status("बैकग्राउंड वॉइस सेवा शुरू नहीं हो सकी");
+        }
     }
 
     private void stopVoiceService() {
         stopService(new Intent(this, WakeListeningService.class));
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("jarvis_wake_detected", false)) {
+            awaitingCommand = true;
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
-        // Returning to JARVIS after an explicit sleep command is the user-controlled wake action.
-        if (voiceLoopEnabled == false) {
-            voiceLoopEnabled = true;
-            awaitingCommand = false;
-            startVoiceService();
-            scheduleListening(500);
-        } else if (recognizer != null && !recognitionActive && !isSpeaking) {
-            scheduleListening(500);
+        if (!voiceLoopEnabled) return;
+        setBackgroundWakeListening(false);
+        if (getIntent() != null && getIntent().getBooleanExtra("jarvis_wake_detected", false)) {
+            awaitingCommand = true;
+            getIntent().removeExtra("jarvis_wake_detected");
+            status("JARVIS ने आपको सुन लिया। अब अपना कमांड बताइए।");
+        }
+        if (recognizer != null && !recognitionActive && !isSpeaking) scheduleListening(500);
+        else if (recognizer == null) scheduleListening(500);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (voiceLoopEnabled && !isFinishing()) {
+            if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+            listeningRestart = null;
+            if (recognizer != null) {
+                try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
+                recognizer = null;
+            }
+            recognitionActive = false;
+            setBackgroundWakeListening(true);
         }
     }
 
@@ -1385,7 +1445,6 @@ private String sendToAI(String question) throws Exception {
         }
         if (tts != null) tts.shutdown();
         networkExecutor.shutdownNow();
-        stopVoiceService();
         super.onDestroy();
     }
 }

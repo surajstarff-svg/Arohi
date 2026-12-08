@@ -11,7 +11,7 @@ on:
       - "gradle.properties"
       - ".github/workflows/build-android-apk.yml"
   push:
-    branches: ["main", "jarvis-phase1-branding", "jarvis-phase1-keep-website", "jarvis-phase2-team-accessibility"]
+    branches: ["main", "jarvis-phase1-branding", "jarvis-phase1-keep-website", "jarvis-phase2-team-accessibility", "jarvis-phase3-self-repair-background-voice"]
     paths:
       - "app/**"
       - "build.gradle"
@@ -47,7 +47,7 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
