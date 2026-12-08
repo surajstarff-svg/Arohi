@@ -77,7 +77,7 @@ private Runnable timerRunnable;
         tts = new TextToSpeech(this, this);
         buildScreen();
         if (chat.length() == 0) {
-            addLine("Arohi AI", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
+            addLine("JARVIS", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
         }
     }
 
@@ -183,12 +183,12 @@ private Runnable timerRunnable;
         rootLayout.addView(orb, orbParams);
         orb.setOnClickListener(v -> showTextCommand());
 
-        TextView name = label("आरोही", 27, Color.WHITE);
+        TextView name = label("JARVIS", 27, Color.WHITE);
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         name.setGravity(Gravity.CENTER);
         rootLayout.addView(name, new LinearLayout.LayoutParams(-1, dp(48)));
 
-        statusText = label("“हे आरोही” बोलकर बुलाइए", 15, Color.rgb(90, 220, 255));
+        statusText = label("“हे JARVIS” बोलकर बुलाइए", 15, Color.rgb(90, 220, 255));
         statusText.setGravity(Gravity.CENTER);
         rootLayout.addView(statusText, new LinearLayout.LayoutParams(-1, dp(38)));
 
@@ -213,7 +213,7 @@ private Runnable timerRunnable;
     private void showSettings() {
         String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस सुनना रोकें", "वॉइस सुनना फिर चालू करें"};
         new AlertDialog.Builder(this)
-                .setTitle("Arohi AI — Settings")
+                .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
                         Button temp = new Button(this);
@@ -235,9 +235,9 @@ private Runnable timerRunnable;
     private void showTextCommand() {
         EditText entry = new EditText(this);
         entry.setSingleLine(false);
-        entry.setHint("आरोही को अपना कमांड लिखें");
+        entry.setHint("JARVIS को अपना कमांड लिखें");
         new AlertDialog.Builder(this)
-                .setTitle("Arohi AI — Chat")
+                .setTitle("JARVIS — Chat")
                 .setView(entry)
                 .setPositiveButton("भेजें", (d, w) -> {
                     String q = entry.getText().toString().trim();
@@ -325,7 +325,7 @@ private Runnable timerRunnable;
             if (recognizer != null) { recognizer.cancel(); recognizer.destroy(); }
             recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle p) { status(awaitingCommand ? "जी, अपना कमांड बताइए" : "“हे आरोही” सुन रही हूँ"); }
+                @Override public void onReadyForSpeech(Bundle p) { status(awaitingCommand ? "जी, अपना कमांड बताइए" : "“हे JARVIS” सुन रही हूँ"); }
                 @Override public void onBeginningOfSpeech() { status("सुन रही हूँ..."); }
                 @Override public void onRmsChanged(float r) {}
                 @Override public void onBufferReceived(byte[] b) {}
@@ -338,14 +338,14 @@ private Runnable timerRunnable;
                     String spoken = (results == null || results.isEmpty()) ? "" : results.get(0).trim();
                     String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
                     if (!awaitingCommand) {
-                        if (normalized.contains("हे आरोही") || normalized.contains("है आरोही")
-                                || normalized.equals("आरोही") || normalized.contains("hey arohi")
+                        if (normalized.contains("हे JARVIS") || normalized.contains("है JARVIS")
+                                || normalized.equals("JARVIS") || normalized.contains("hey arohi")
                                 || normalized.contains("hey arohi")) {
                             awaitingCommand = true;
                             status("जी, बताइए");
                             speak("जी, बताइए।");
                         } else {
-                            status("“हे आरोही” सुन रही हूँ");
+                            status("“हे JARVIS” सुन रही हूँ");
                             mainHandler.postDelayed(() -> startListening(), 500);
                         }
                     } else {
@@ -370,8 +370,8 @@ private Runnable timerRunnable;
     }
 
     private String cleanAnswer(String text) {
-        return text.replace("SOLID AI", "Arohi AI")
-                .replace("Solid AI", "Arohi AI")
+        return text.replace("SOLID AI", "JARVIS")
+                .replace("Solid AI", "JARVIS")
                 .replace("**", "")
                 .replace("__", "")
                 .replace("`", "")
@@ -381,7 +381,7 @@ private Runnable timerRunnable;
 
     private void reply(String text) {
         String clean = cleanAnswer(text);
-        addLine("Arohi AI", clean);
+        addLine("JARVIS", clean);
         speak(clean);
     }
 
@@ -426,7 +426,7 @@ private Runnable timerRunnable;
     private String smallTalkAnswer(String text) {
         String n = text.toLowerCase(Locale.ROOT).trim();
         if (n.matches(".*(तुम्हारा नाम|आपका नाम|तुम कौन|आप कौन|who are you).*")) {
-            return "मेरा नाम आरोही है। मैं आपकी स्मार्ट हिंदी AI असिस्टेंट हूँ।";
+            return "मेरा नाम JARVIS है। मैं आपकी स्मार्ट हिंदी AI असिस्टेंट हूँ।";
         }
         if (n.matches(".*(कैसी हो|कैसे हो|कैसी हैं|how are you).*")) {
             return "मैं ठीक हूँ। बताइए, मैं आपकी क्या मदद करूँ?";
@@ -573,7 +573,7 @@ private void askAI(String question) {
     }
 
     waitingForAI = true;
-    addLine("Arohi AI", "आपका जवाब तैयार कर रही हूँ...");
+    addLine("JARVIS", "आपका जवाब तैयार कर रही हूँ...");
 
     networkExecutor.execute(() -> {
         String answer;
@@ -736,13 +736,13 @@ private String sendToAI(String question) throws Exception {
     private void showCompanyControl() {
         String message = "कंपनी का अधिकार क्रम\n\n"
                 + "आप — Owner / CEO / Final Authority\n"
-                + "Arohi AI — Chief AI Manager\n"
+                + "JARVIS — Chief AI Manager\n"
                 + "AI Employees — Arohi की टीम\n\n"
                 + "Arohi आपके निर्देश लेगी, काम को विभागों में बाँटेगी और आपको रिपोर्ट देगी। "
                 + "बाहरी या संवेदनशील कार्रवाई से पहले आपकी स्पष्ट मंजूरी जरूरी होगी।\n\n"
                 + "टीम के वास्तविक parallel AI agents और सर्वर-आधारित task execution अगले विकास चरण में जोड़े जाएँगे; यह स्क्रीन अभी अधिकार और नियंत्रण का आधार है।";
         new AlertDialog.Builder(this)
-                .setTitle("👑 Arohi AI Company")
+                .setTitle("👑 JARVIS Company")
                 .setMessage(message)
                 .setPositiveButton("ठीक है", null)
                 .show();
