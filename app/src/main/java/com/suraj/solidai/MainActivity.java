@@ -330,7 +330,7 @@ private Runnable listeningRestart;
                 prefs.edit().putBoolean("voice_enabled", true)
                         .putBoolean("voice_user_disabled", false)
                         .putBoolean("continuous_command_mode", false).apply();
-                reply("धन्यवाद। JARVIS Default Assistant बन गया है। अब Arohi या JARVIS कहकर बुलाएँ।");
+                reply("धन्यवाद। JARVIS Default Assistant बन गया है। अब केवल JARVIS कहकर बुलाएँ।");
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     startVoiceService();
                     scheduleListening(700);
@@ -1363,6 +1363,23 @@ private Runnable listeningRestart;
                 }).setNegativeButton("बंद करें", null).show();
     }
     private boolean handleAccessibilityCommand(String raw, String normalized) {
+        String direction = null;
+        if (normalized.matches(".*(ऊपर|up).*(स्वाइप|स्क्रॉल|scroll|swipe).*")) direction = "up";
+        else if (normalized.matches(".*(नीचे|down).*(स्वाइप|स्क्रॉल|scroll|swipe).*")) direction = "down";
+        else if (normalized.matches(".*(बाएँ|बायें|left).*(स्वाइप|scroll|swipe).*")) direction = "left";
+        else if (normalized.matches(".*(दाएँ|दायें|right).*(स्वाइप|scroll|swipe).*")) direction = "right";
+        if (direction != null) {
+            final String swipeDirection = direction;
+            String directionHindi = direction.equals("up") ? "ऊपर" : direction.equals("down") ? "नीचे" : direction.equals("left") ? "बाएँ" : "दाएँ";
+            new AlertDialog.Builder(this).setTitle("स्क्रीन स्वाइप की पुष्टि")
+                    .setMessage("क्या JARVIS स्क्रीन को " + directionHindi + " स्वाइप करे?")
+                    .setPositiveButton("हाँ, स्वाइप करो", (d, w) -> {
+                        if (!isAccessibilityEnabled()) { showAccessibilitySetup(); return; }
+                        boolean ok = JarvisAccessibilityService.swipe(swipeDirection);
+                        reply(ok ? "स्क्रीन स्वाइप कर दिया।" : "स्वाइप नहीं हो सका। Accessibility अनुमति और सक्रिय स्क्रीन जाँचें।");
+                    }).setNegativeButton("रद्द करें", null).show();
+            return true;
+        }
         java.util.regex.Matcher click = java.util.regex.Pattern.compile(
                 "(?:इस स्क्रीन पर\\s*)?(.+?)\\s*(?:पर\\s*)?(?:क्लिक करो|क्लिक करें|click|tap)",
                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
@@ -1537,7 +1554,7 @@ private String sendToAI(String question) throws Exception {
         if (enabled) {
             new AlertDialog.Builder(this)
                     .setTitle("मेमोरी अनुमति बंद करें?")
-                    .setMessage("बंद करने पर Arohi नई निजी जानकारी स्थायी रूप से सेव नहीं करेगी। पहले से सेव नाम हटाना है?")
+                    .setMessage("बंद करने पर JARVIS नई निजी जानकारी स्थायी रूप से सेव नहीं करेगा। पहले से सेव नाम हटाना है?")
                     .setPositiveButton("बंद करें और नाम हटाएँ", (d, w) -> {
                         prefs.edit().putBoolean("memory_enabled", false).remove("name").apply();
                         button.setText("🧠 मेमोरी: अनुमति बंद");
@@ -1553,11 +1570,11 @@ private String sendToAI(String question) throws Exception {
         } else {
             new AlertDialog.Builder(this)
                     .setTitle("मेमोरी की अनुमति")
-                    .setMessage("अनुमति देने पर Arohi केवल वही निजी जानकारी सेव करेगी जिसे आप साफ तौर पर 'याद रखना' कहेंगे। अनुमति कभी भी बंद कर सकते हैं।")
+                    .setMessage("अनुमति देने पर JARVIS केवल वही निजी जानकारी सेव करेगा जिसे आप साफ तौर पर 'याद रखना' कहेंगे। अनुमति कभी भी बंद कर सकते हैं।")
                     .setPositiveButton("अनुमति दें", (d, w) -> {
                         prefs.edit().putBoolean("memory_enabled", true).apply();
                         button.setText("🧠 मेमोरी: अनुमति चालू");
-                        reply("जी सर, मेमोरी अनुमति चालू है। अब केवल आपके स्पष्ट निर्देश पर जानकारी याद रखूँगी।");
+                        reply("जी सर, मेमोरी अनुमति चालू है। अब केवल आपके स्पष्ट निर्देश पर जानकारी याद रखूँगा।");
                     })
                     .setNegativeButton("नहीं", null)
                     .show();
@@ -1569,7 +1586,7 @@ private String sendToAI(String question) throws Exception {
                 + "आप — Owner / CEO / Final Authority\n"
                 + "JARVIS — Chief AI Manager\n"
                 + "AI Employees — Arohi की टीम\n\n"
-                + "Arohi आपके निर्देश लेगी, काम को विभागों में बाँटेगी और आपको रिपोर्ट देगी। "
+                + "JARVIS आपके निर्देश लेगा, काम को विभागों में बाँटेगा और आपको रिपोर्ट देगी। "
                 + "बाहरी या संवेदनशील कार्रवाई से पहले आपकी स्पष्ट मंजूरी जरूरी होगी।\n\n"
                 + "टीम के वास्तविक parallel AI agents और सर्वर-आधारित task execution अगले विकास चरण में जोड़े जाएँगे; यह स्क्रीन अभी अधिकार और नियंत्रण का आधार है।";
         new AlertDialog.Builder(this)
