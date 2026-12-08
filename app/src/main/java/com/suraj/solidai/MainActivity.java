@@ -211,7 +211,7 @@ private Runnable timerRunnable;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस सुनना रोकें", "वॉइस सुनना फिर चालू करें"};
+        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "वॉइस सुनना रोकें", "वॉइस सुनना फिर चालू करें"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
@@ -221,10 +221,17 @@ private Runnable timerRunnable;
                     } else if (which == 1) {
                         showTextCommand();
                     } else if (which == 2) {
+                        String current = prefs.getString("voice_language", "hi-IN");
+                        String next = current.equals("hi-IN") ? "en-IN" : "hi-IN";
+                        prefs.edit().putString("voice_language", next).apply();
+                        if (tts != null) tts.setLanguage(next.equals("hi-IN")
+                                ? new Locale("hi", "IN") : new Locale("en", "IN"));
+                        reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
+                    } else if (which == 3) {
                         voiceLoopEnabled = false;
                         if (recognizer != null) recognizer.cancel();
                         status("वॉइस सुनना बंद है");
-                    } else if (which == 3) {
+                    } else if (which == 4) {
                         voiceLoopEnabled = true;
                         awaitingCommand = false;
                         startListening();
@@ -281,7 +288,9 @@ private Runnable timerRunnable;
 
     @Override public void onInit(int status) {
         if (status == TextToSpeech.SUCCESS) {
-            int result = tts.setLanguage(new Locale("hi", "IN"));
+            String voiceLanguage = prefs == null ? "hi-IN" : prefs.getString("voice_language", "hi-IN");
+            int result = tts.setLanguage(voiceLanguage.equals("hi-IN")
+                    ? new Locale("hi", "IN") : new Locale("en", "IN"));
             ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
                        result != TextToSpeech.LANG_NOT_SUPPORTED;
         }
@@ -358,8 +367,9 @@ private Runnable timerRunnable;
             });
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN");
+            String voiceLanguage = prefs.getString("voice_language", "hi-IN");
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLanguage);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLanguage);
             i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
             i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             recognizer.startListening(i);
@@ -631,7 +641,18 @@ private Runnable timerRunnable;
             }
             return;
         }
-        if (q.contains("मैप") || q.contains("नक्शा")) {
+        if (q.startsWith("search ") || q.startsWith("google ") || q.contains("search for ")) {
+            String term = raw.replaceFirst("(?i)^\\s*(search for|search|google)\\s*", "").trim();
+            if (!term.isEmpty()) {
+                openWeb("https://www.google.com/search?q=" + Uri.encode(term));
+                reply("Searching the web for " + term);
+            } else {
+                openWeb("https://www.google.com/");
+                reply("Opening Google search.");
+            }
+            return;
+        }
+        if (q.contains("मैप") || q.contains("नक्शा") || q.contains("maps") || q.contains("map")) {
             openWeb("https://maps.google.com");
             reply("गूगल मैप खोल रहा हूँ।");
             return;
