@@ -729,6 +729,33 @@ private Runnable listeningRestart;
                 ).start();
     }
 
+    private void openInstalledApp(String[] packageNames, String appName, String fallbackUrl) {
+        for (String packageName : packageNames) {
+            try {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(launch);
+                    reply(appName + " खोल रहा हूँ।");
+                    return;
+                }
+            } catch (Exception ignored) {}
+        }
+        try {
+            Intent store = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("market://details?id=" + Uri.encode(packageNames[0])));
+            startActivity(store);
+            reply(appName + " इस फोन में नहीं मिला। डाउनलोड पेज खोल रहा हूँ।");
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
+                reply(appName + " ऐप नहीं मिला, वेबसाइट खोल रहा हूँ।");
+            } catch (Exception ignored) {
+                reply(appName + " इस फोन में नहीं मिला।");
+            }
+        }
+    }
+
     private void openApp(String packageName, String appName, String fallbackUrl) {
         try {
             // Package visibility is declared in AndroidManifest.xml so installed apps
@@ -992,8 +1019,12 @@ private Runnable listeningRestart;
             openApp("com.facebook.katana", "Facebook", "https://www.facebook.com/");
             return true;
         }
-        if (q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप")) {
-            openApp("com.whatsapp", "WhatsApp", "https://www.whatsapp.com/");
+        if (q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप")
+                || q.contains("व्हाट्सअप") || q.contains("व्हाट्स एप") || q.contains("वाट्सएप")
+                || q.contains("व्हाट्सऐप")) {
+            // Support both the regular and Business editions; prefer the regular app.
+            openInstalledApp(new String[]{"com.whatsapp", "com.whatsapp.w4b"},
+                    "WhatsApp", "https://www.whatsapp.com/");
             return true;
         }
         if (q.contains("youtube") || q.contains("यूट्यूब")) {
