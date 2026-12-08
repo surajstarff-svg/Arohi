@@ -166,17 +166,24 @@ public class WakeListeningService extends Service {
                     }
                     @Override public void onResults(android.os.Bundle results) {
                         recognitionRunning = false;
+                        // Recreate the recognizer after each completed phrase. This avoids
+                        // stale microphone sessions on some Xiaomi/MIUI speech engines.
+                        resetRecognizerAfterError();
                         ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                         String spoken = matches == null || matches.isEmpty() ? ""
                                 : matches.get(0).trim().toLowerCase(Locale.ROOT);
                         SharedPreferences prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
                         boolean continuousCommands = prefs.getBoolean("continuous_command_mode", false);
                         boolean wake = spoken.contains("jarvis") || spoken.contains("जार्विस")
-                                || spoken.contains("जर्विस") || spoken.contains("हे जार्विस");
+                                || spoken.contains("जारविस") || spoken.contains("जर्विस")
+                                || spoken.contains("हे जार्विस");
                         boolean sleepCommand = spoken.contains("बंद हो जाओ")
                                 || spoken.contains("सुनना बंद") || spoken.contains("सो जाओ")
                                 || spoken.contains("stop listening") || spoken.contains("go to sleep");
-                        if (backgroundListening && wake && sleepCommand) {
+                        // Once JARVIS has been woken, accept the sleep command by itself
+                        // while another app is in the foreground; do not require the wake
+                        // word to be repeated in the same recognition result.
+                        if (backgroundListening && sleepCommand && (continuousCommands || wake)) {
                             prefs.edit().putBoolean("voice_enabled", false)
                                     .putBoolean("continuous_command_mode", false).apply();
                             backgroundListening = false;
@@ -206,7 +213,7 @@ public class WakeListeningService extends Service {
                                 scheduleRecognition(1200);
                             }
                         } else {
-                            scheduleRecognition(300);
+                            scheduleRecognition(700);
                         }
                     }
                     @Override public void onPartialResults(android.os.Bundle partialResults) {}
