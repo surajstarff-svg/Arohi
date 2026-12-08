@@ -160,9 +160,7 @@ public class WakeListeningService extends Service {
                         SharedPreferences prefs = getSharedPreferences("solid_memory", MODE_PRIVATE);
                         boolean continuousCommands = prefs.getBoolean("continuous_command_mode", false);
                         boolean wake = spoken.contains("jarvis") || spoken.contains("जार्विस")
-                                || spoken.contains("जर्विस") || spoken.contains("हे जार्विस")
-                                || spoken.contains("arohi") || spoken.contains("आरोही")
-                                || spoken.contains("अरोही") || spoken.contains("हे आरोही");
+                                || spoken.contains("जर्विस") || spoken.contains("हे जार्विस");
                         // Once the user has started a voice session, route each next utterance
                         // as a command even when another app is in the foreground.
                         if (backgroundListening && !spoken.isEmpty() && (continuousCommands || wake)) {
