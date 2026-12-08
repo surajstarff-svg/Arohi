@@ -184,12 +184,36 @@ public class WakeListeningService extends Service {
                         // while another app is in the foreground; do not require the wake
                         // word to be repeated in the same recognition result.
                         if (backgroundListening && sleepCommand && (continuousCommands || wake)) {
-                            prefs.edit().putBoolean("voice_enabled", false)
+                            // Sleep means command mode off, NOT microphone service shutdown.
+                            // Keep the foreground service in wake-word-only mode so the user
+                            // can say "JARVIS चालू हो जाओ" from any foreground app.
+                            prefs.edit().putBoolean("voice_enabled", true)
                                     .putBoolean("continuous_command_mode", false).apply();
-                            backgroundListening = false;
-                            stopBackgroundRecognition();
-                            stopForeground(true);
-                            stopSelf();
+                            assistantSessionRequested = false;
+                            wakeNotificationShown = false;
+                            updateNotification(false);
+                            scheduleRecognition(700);
+                            return;
+                        }
+
+                        boolean activatePhrase = spoken.contains("चालू हो जाओ")
+                                || spoken.contains("चालू हो")
+                                || spoken.contains("start listening")
+                                || spoken.contains("wake up");
+                        boolean wakeOnlyWord = spoken.trim().equals("jarvis")
+                                || spoken.trim().equals("जार्विस")
+                                || spoken.trim().equals("जारविस")
+                                || spoken.trim().equals("जर्विस");
+                        if (backgroundListening && wake && !continuousCommands
+                                && (activatePhrase || wakeOnlyWord)) {
+                            // Wake JARVIS in place. Do not launch MainActivity or show a
+                            // VoiceInteraction session over WhatsApp/another foreground app.
+                            prefs.edit().putBoolean("voice_enabled", true)
+                                    .putBoolean("continuous_command_mode", true).apply();
+                            assistantSessionRequested = false;
+                            wakeNotificationShown = false;
+                            updateNotification(false);
+                            scheduleRecognition(500);
                             return;
                         }
                         // Execute simple screen-scroll gestures directly through the enabled
