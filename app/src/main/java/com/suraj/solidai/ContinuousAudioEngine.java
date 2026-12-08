@@ -73,6 +73,7 @@ public final class ContinuousAudioEngine {
             try {
                 File dir = new File(app.getFilesDir(), "jarvis_asr");
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("मॉडल फ़ोल्डर नहीं बन पाया");
+                main.post(() -> listener.onModelDownload("मॉडल फ़ाइलें जाँची जा रही हैं…"));
                 File encoder = ensureFile(dir, "tiny-encoder.int8.onnx",
                         MODEL_BASE + "tiny-encoder.int8.onnx", 12000000L);
                 File decoder = ensureFile(dir, "tiny-decoder.int8.onnx",
@@ -81,6 +82,7 @@ public final class ContinuousAudioEngine {
                         MODEL_BASE + "tiny-tokens.txt", 750000L);
                 File vadFile = ensureFile(dir, "silero_vad.onnx", VAD_URL, 1000000L);
 
+                main.post(() -> listener.onModelDownload("डाउनलोड पूरा — आवाज़ पहचान मॉडल लोड हो रहा है…"));
                 OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
                 whisper.setEncoder(encoder.getAbsolutePath());
                 whisper.setDecoder(decoder.getAbsolutePath());
@@ -122,6 +124,7 @@ public final class ContinuousAudioEngine {
                 }
                 recognizer = newRecognizer;
                 vad = newVad;
+                main.post(() -> listener.onModelDownload("माइक्रोफोन शुरू किया जा रहा है…"));
                 startAudioRecord();
                 main.post(listener::onReady);
             } catch (Exception e) {
@@ -139,7 +142,8 @@ public final class ContinuousAudioEngine {
         // Keep a partial download so a temporary network interruption does not
         // force the phone to download the large Whisper model from byte zero.
         long existingBytes = temp.exists() ? temp.length() : 0L;
-        main.post(() -> listener.onModelDownload("आवाज़ पहचान सुविधा लोड हो रही है…"));
+        main.post(() -> listener.onModelDownload("डाउनलोड शुरू: " + name
+                + (existingBytes > 0 ? " — पिछला डाउनलोड जारी रहेगा" : "")));
         HttpURLConnection connection = null;
         boolean completed = false;
         try {
@@ -158,13 +162,24 @@ public final class ContinuousAudioEngine {
             // A server may ignore Range and return the whole file (200).
             // In that case overwrite the old partial file instead of appending.
             boolean append = existingBytes > 0 && code == HttpURLConnection.HTTP_PARTIAL;
+            final long expectedBytes = connection.getContentLengthLong() > 0
+                    ? connection.getContentLengthLong() + (append ? existingBytes : 0L) : -1L;
             try (InputStream input = connection.getInputStream();
                  FileOutputStream output = new FileOutputStream(temp, append)) {
                 byte[] buffer = new byte[64 * 1024];
                 int count;
+                long lastReport = 0L;
                 while ((count = input.read(buffer)) != -1) {
                     if (!running.get()) throw new Exception("डाउनलोड रोक दिया गया");
                     output.write(buffer, 0, count);
+                    long currentBytes = temp.length();
+                    if (currentBytes - lastReport >= 1024L * 1024L) {
+                        lastReport = currentBytes;
+                        final String progress = "डाउनलोड: " + name + " — "
+                                + formatMegabytes(currentBytes)
+                                + (expectedBytes > 0 ? " / " + formatMegabytes(expectedBytes) : " डाउनलोड");
+                        main.post(() -> listener.onModelDownload(progress));
+                    }
                 }
                 output.getFD().sync();
             }
@@ -183,6 +198,10 @@ public final class ContinuousAudioEngine {
             // successful move into the final model filename.
             if (completed && temp.exists()) temp.delete();
         }
+    }
+
+    private static String formatMegabytes(long bytes) {
+        return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
     private void startAudioRecord() throws Exception {
