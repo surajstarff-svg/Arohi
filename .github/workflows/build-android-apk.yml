@@ -1,9 +1,17 @@
-name: Build Solid AI Android APK
+name: Build JARVIS Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "app/**"
+      - "build.gradle"
+      - "settings.gradle"
+      - "gradle.properties"
+      - ".github/workflows/build-android-apk.yml"
   push:
-    branches: [ "main" ]
+    branches: ["main", "jarvis-phase1-branding", "jarvis-phase1-keep-website"]
     paths:
       - "app/**"
       - "build.gradle"
@@ -44,7 +52,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: solid-ai-debug-apk
+          name: jarvis-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
