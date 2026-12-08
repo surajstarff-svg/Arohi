@@ -197,7 +197,7 @@ public class WakeListeningService extends Service {
                         // doing so would cover WhatsApp and make its screen unavailable to swipe.
                         String gesture = detectSwipeDirection(spoken);
                         if (backgroundListening && gesture != null && (continuousCommands || wake)) {
-                            boolean performed = JarvisAccessibilityService.swipe(gesture);
+                            boolean performed = JarvisAccessibilityService.scrollOrSwipe(gesture);
                             wakeNotificationShown = false;
                             updateNotification(false);
                             scheduleRecognition(performed ? 650 : 1100);
