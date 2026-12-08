@@ -24,6 +24,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -51,6 +52,8 @@ public final class ContinuousAudioEngine {
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService modelExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService decodeExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean decoding = new AtomicBoolean(false);
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean speaking = new AtomicBoolean(false);
     private volatile AudioRecord recorder;
@@ -123,8 +126,8 @@ public final class ContinuousAudioEngine {
                 main.post(listener::onReady);
                 startAudioRecord();
             } catch (Exception e) {
-                running.set(false);
-                main.post(() -> listener.onError("आवाज़ पहचान इंजन शुरू नहीं हुआ: " +
+                stop();
+                main.post(() -> listener.onError("आवाज़ पहचान इंजन शुरू नहीं हुआ: "
                         (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())));
             }
         });
@@ -220,7 +223,10 @@ public final class ContinuousAudioEngine {
                     SpeechSegment segment = currentVad.front();
                     float[] speech = segment.getSamples();
                     currentVad.pop();
-                    if (speech != null && speech.length >= SAMPLE_RATE / 4) decodeSpeech(speech);
+                    if (speech != null && speech.length >= SAMPLE_RATE / 4
+                            && decoding.compareAndSet(false, true)) {
+                        decodeExecutor.execute(() -> decodeSpeech(speech));
+                    }
                 }
             } else {
                 float[] partial = new float[read];
@@ -249,6 +255,7 @@ public final class ContinuousAudioEngine {
             main.post(() -> listener.onError("आवाज़ समझने में समस्या: " + e.getMessage()));
         } finally {
             if (stream != null) stream.release();
+            decoding.set(false);
         }
     }
 
@@ -258,8 +265,14 @@ public final class ContinuousAudioEngine {
     }
 
     public boolean isRunning() {
-        return running.get() && recorder != null
-                && recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING;
+        // True during model initialization as well, preventing duplicate engines.
+        return running.get();
+    }
+
+    public boolean isCapturing() {
+        AudioRecord audio = recorder;
+        return running.get() && audio != null
+                && audio.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING;
     }
 
     public void stop() {
@@ -268,6 +281,19 @@ public final class ContinuousAudioEngine {
         recorder = null;
         if (audio != null) {
             try { audio.stop(); } catch (Exception ignored) {}
+        }
+        Thread thread = audioThread;
+        audioThread = null;
+        if (thread != null) {
+            thread.interrupt();
+            try { thread.join(1200); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        decodeExecutor.shutdownNow();
+        try { decodeExecutor.awaitTermination(2, TimeUnit.SECONDS); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        if (audio != null) {
             try { audio.release(); } catch (Exception ignored) {}
         }
         Vad currentVad = vad;
@@ -276,9 +302,6 @@ public final class ContinuousAudioEngine {
         OfflineRecognizer currentRecognizer = recognizer;
         recognizer = null;
         if (currentRecognizer != null) currentRecognizer.release();
-        Thread thread = audioThread;
-        audioThread = null;
-        if (thread != null) thread.interrupt();
     }
 
     public void shutdown() {
