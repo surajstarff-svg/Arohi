@@ -39,6 +39,8 @@ public class WakeListeningService extends Service {
     public static final String ACTION_STOP = "com.suraj.solidai.voice.STOP";
     public static final String ACTION_TRANSCRIPT = "com.suraj.solidai.voice.TRANSCRIPT";
     public static final String ACTION_REPLY = "com.suraj.solidai.voice.REPLY";
+    public static final String ACTION_SPEECH_START = "com.suraj.solidai.voice.SPEECH_START";
+    public static final String ACTION_SPEECH_END = "com.suraj.solidai.voice.SPEECH_END";
 
     private static final String CHANNEL_ID = "jarvis_voice_session";
     private static final int NOTIFICATION_ID = 4102;
@@ -127,6 +129,16 @@ public class WakeListeningService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (ACTION_SPEECH_START.equals(action)) {
+            replySpeaking = true;
+            if (audioEngine != null) audioEngine.setSpeaking(true);
+            return START_STICKY;
+        }
+        if (ACTION_SPEECH_END.equals(action)) {
+            replySpeaking = false;
+            if (audioEngine != null) audioEngine.setSpeaking(false);
+            return START_STICKY;
+        }
         if (ACTION_PAUSE_BACKGROUND.equals(action)) {
             backgroundListening = false;
             commandMode = false;
@@ -161,6 +173,7 @@ public class WakeListeningService extends Service {
         audioEngine = new ContinuousAudioEngine(this, new ContinuousAudioEngine.Listener() {
             @Override public void onReady() {
                 if (!backgroundListening) return;
+                if (replySpeaking) audioEngine.setSpeaking(true);
                 updateNotification(false);
                 latestReply = "JARVIS तैयार है — “Hey JARVIS” कहें";
                 updateNotification(false);
