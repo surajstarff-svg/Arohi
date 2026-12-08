@@ -51,6 +51,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private static final int REQ_AUDIO = 41;
     private static final int REQ_NOTIFICATIONS = 42;
     private static final int REQ_ASSISTANT_ROLE = 43;
+    private static final int REQ_CAMERA = 44;
     private TextView chat;
     private EditText input;
     private SpeechRecognizer recognizer;
@@ -235,30 +236,81 @@ private Runnable listeningRestart;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "JARVIS को Default Assistant बनाएँ"};
+        String[] options = {"सभी जरूरी अनुमतियाँ", "मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "JARVIS को Default Assistant बनाएँ"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
+                        showPermissionSetup();
+                    } else if (which == 1) {
                         Button temp = new Button(this);
                         toggleMemory(temp);
-                    } else if (which == 1) {
-                        showTextCommand();
                     } else if (which == 2) {
+                        showTextCommand();
+                    } else if (which == 3) {
                         String current = prefs.getString("voice_language", "hi-IN");
                         String next = current.equals("hi-IN") ? "en-IN" : "hi-IN";
                         prefs.edit().putString("voice_language", next).apply();
                         if (tts != null) tts.setLanguage(next.equals("hi-IN")
                                 ? new Locale("hi", "IN") : new Locale("en", "IN"));
                         reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
-                    } else if (which == 3) {
-                        showTeamWorkspace();
                     } else if (which == 4) {
-                        showAccessibilitySetup();
+                        showTeamWorkspace();
                     } else if (which == 5) {
+                        showAccessibilitySetup();
+                    } else if (which == 6) {
                         requestAssistantRole();
                     }
                 }).setNegativeButton("बंद करें", null).show();
+    }
+
+    private String permissionState(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+                ? "चालू है" : "बंद है";
+    }
+
+    private void showPermissionSetup() {
+        String[] options = {
+                "माइक्रोफोन — " + permissionState(Manifest.permission.RECORD_AUDIO),
+                "कैमरा — " + permissionState(Manifest.permission.CAMERA),
+                "नोटिफिकेशन — " + (android.os.Build.VERSION.SDK_INT < 33
+                        ? "इस Android पर अलग अनुमति नहीं चाहिए"
+                        : permissionState(Manifest.permission.POST_NOTIFICATIONS)),
+                "फोन नियंत्रण (Accessibility) — " + (isAccessibilityEnabled() ? "चालू है" : "बंद है"),
+                "Default Assistant — सिस्टम सेटिंग",
+                "बैकग्राउंड चलने की बैटरी सेटिंग"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("JARVIS — जरूरी अनुमतियाँ")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                        else reply("माइक्रोफोन अनुमति पहले से चालू है।");
+                    } else if (which == 1) {
+                        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+                        else reply("कैमरा अनुमति पहले से चालू है।");
+                    } else if (which == 2) {
+                        if (android.os.Build.VERSION.SDK_INT >= 33
+                                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+                        else reply("नोटिफिकेशन अनुमति पहले से उपलब्ध है।");
+                    } else if (which == 3) {
+                        showAccessibilitySetup();
+                    } else if (which == 4) {
+                        requestAssistantRole();
+                    } else if (which == 5) {
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                        } catch (Exception e) {
+                            try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); }
+                            catch (Exception ignored) { reply("बैटरी सेटिंग नहीं खुल सकी।"); }
+                        }
+                    }
+                })
+                .setNegativeButton("बंद करें", null)
+                .show();
     }
 
     private void requestAssistantRole() {
@@ -1629,6 +1681,12 @@ private String sendToAI(String question) throws Exception {
             if (activityResumed) startListening();
         } else if (requestCode == REQ_AUDIO) {
             Toast.makeText(this, "आवाज़ के लिए माइक्रोफोन अनुमति जरूरी है।", Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQ_CAMERA) {
+            Toast.makeText(this, results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
+                    ? "कैमरा अनुमति चालू हो गई।" : "कैमरा अनुमति नहीं दी गई।", Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQ_NOTIFICATIONS) {
+            Toast.makeText(this, results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
+                    ? "नोटिफिकेशन अनुमति चालू हो गई।" : "नोटिफिकेशन अनुमति नहीं दी गई।", Toast.LENGTH_LONG).show();
         }
     }
 
