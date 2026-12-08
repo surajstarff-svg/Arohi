@@ -136,107 +136,147 @@ private Runnable timerRunnable;
         }
     }
 
+    private TextView statusText;
+    private boolean wakeMode = true;
+    private boolean awaitingCommand = false;
+    private boolean voiceLoopEnabled = true;
+    private int utteranceCounter = 0;
+
     private void buildScreen() {
-        lightTheme = prefs.getBoolean("light_theme", false);
+        lightTheme = false;
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
-        rootLayout.setPadding(dp(18), dp(18), dp(18), dp(14));
+        rootLayout.setGravity(Gravity.CENTER_HORIZONTAL);
+        rootLayout.setPadding(dp(22), dp(18), dp(22), dp(18));
+        rootLayout.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(3, 8, 22), Color.rgb(8, 24, 52), Color.rgb(24, 13, 48)}));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-
-        TextView title = label("AROHI AI", 26, Color.rgb(117, 157, 255));
+        TextView title = label("AROHI AI", 23, Color.rgb(160, 220, 255));
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setLetterSpacing(0.08f);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1));
+        title.setLetterSpacing(0.12f);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1));
 
-        themeButton = new Button(this);
-        themeButton.setText("☀️ Light");
-        styleButton(themeButton, false);
-        themeButton.setOnClickListener(v -> {
-            lightTheme = !lightTheme;
-            prefs.edit().putBoolean("light_theme", lightTheme).apply();
-            applyTheme();
-        });
-        header.addView(themeButton, new LinearLayout.LayoutParams(dp(112), dp(42)));
-        rootLayout.addView(header);
+        Button settings = new Button(this);
+        settings.setText("⚙");
+        settings.setTextSize(20);
+        settings.setTextColor(Color.WHITE);
+        settings.setAllCaps(false);
+        settings.setBackground(rounded(Color.rgb(20, 39, 72), Color.rgb(50, 175, 230)));
+        header.addView(settings, new LinearLayout.LayoutParams(dp(54), dp(48)));
+        settings.setOnClickListener(v -> showSettings());
+        rootLayout.addView(header, new LinearLayout.LayoutParams(-1, dp(54)));
 
-        TextView subtitle = label("आपकी हिंदी AI मैनेजर  •  OWNER / CEO CONTROL", 11, Color.rgb(160,177,220));
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, 0, 0, dp(12));
-        rootLayout.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(32)));
+        TextView welcome = label("आपकी AI असिस्टेंट", 14, Color.rgb(145, 177, 215));
+        welcome.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams welcomeParams = new LinearLayout.LayoutParams(-1, dp(38));
+        welcomeParams.topMargin = dp(10);
+        rootLayout.addView(welcome, welcomeParams);
 
-        chatCard = new LinearLayout(this);
-        chatCard.setOrientation(LinearLayout.VERTICAL);
-        chatCard.setPadding(dp(6), dp(6), dp(6), dp(6));
-        chatCard.setBackground(rounded(Color.rgb(18,27,52), Color.rgb(55,73,125)));
+        View spacerTop = new View(this);
+        rootLayout.addView(spacerTop, new LinearLayout.LayoutParams(1, 0, 1));
 
-        ScrollView scroll = new ScrollView(this);
-        chat = label("", 15, Color.WHITE);
-        chat.setPadding(dp(14), dp(14), dp(14), dp(14));
-        scroll.addView(chat);
-        chatCard.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams chatParams = new LinearLayout.LayoutParams(-1, 0, 1);
-        chatParams.setMargins(0, dp(4), 0, dp(12));
-        rootLayout.addView(chatCard, chatParams);
+        OrbView orb = new OrbView(this);
+        LinearLayout.LayoutParams orbParams = new LinearLayout.LayoutParams(dp(270), dp(270));
+        orbParams.gravity = Gravity.CENTER;
+        rootLayout.addView(orb, orbParams);
+        orb.setOnClickListener(v -> showTextCommand());
 
+        TextView name = label("आरोही", 27, Color.WHITE);
+        name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        name.setGravity(Gravity.CENTER);
+        rootLayout.addView(name, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        statusText = label("“हे आरोही” बोलकर बुलाइए", 15, Color.rgb(90, 220, 255));
+        statusText.setGravity(Gravity.CENTER);
+        rootLayout.addView(statusText, new LinearLayout.LayoutParams(-1, dp(38)));
+
+        TextView hint = label("मैं आपकी बात सुनने के लिए तैयार हूँ", 12, Color.rgb(135, 155, 190));
+        hint.setGravity(Gravity.CENTER);
+        rootLayout.addView(hint, new LinearLayout.LayoutParams(-1, dp(28)));
+
+        View spacerBottom = new View(this);
+        rootLayout.addView(spacerBottom, new LinearLayout.LayoutParams(1, 0, 1));
+
+        // Keep the existing conversation engine intact; its transcript is hidden from the home screen.
+        chat = label("", 14, Color.WHITE);
+        chat.setVisibility(View.GONE);
         input = new EditText(this);
-        input.setSingleLine(true);
-        input.setTextSize(15);
-        input.setHint("  यहाँ हिंदी में अपना सवाल लिखें...");
-        input.setTextColor(Color.WHITE);
-        input.setHintTextColor(Color.GRAY);
-        input.setPadding(dp(14), 0, dp(14), 0);
-        input.setBackground(rounded(Color.rgb(19,28,53), Color.rgb(66,88,151)));
-        rootLayout.addView(input, new LinearLayout.LayoutParams(-1, dp(52)));
-
-        Button send = new Button(this);
-        send.setText("➤  संदेश भेजें");
-        styleButton(send, true);
-        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(-1, dp(48));
-        sendParams.setMargins(0, dp(8), 0, dp(8));
-        rootLayout.addView(send, sendParams);
-        send.setOnClickListener(v -> {
-            String q = input.getText().toString().trim();
-            if (!q.isEmpty()) {
-                input.setText("");
-                handleCommand(q);
-            }
-        });
-
-        LinearLayout controls = new LinearLayout(this);
-        controls.setOrientation(LinearLayout.HORIZONTAL);
-        controls.setGravity(Gravity.CENTER);
-        Button company = new Button(this);
-        company.setText("👑 कंपनी");
-        styleButton(company, false);
-        company.setOnClickListener(v -> showCompanyControl());
-        controls.addView(company, new LinearLayout.LayoutParams(0, dp(46), 1));
-
-        Button memory = new Button(this);
-        memory.setText(prefs.getBoolean("memory_enabled", false) ? "🧠 मेमोरी ON" : "🧠 मेमोरी OFF");
-        styleButton(memory, false);
-        LinearLayout.LayoutParams memoryParams = new LinearLayout.LayoutParams(0, dp(46), 1);
-        memoryParams.setMargins(dp(8), 0, 0, 0);
-        controls.addView(memory, memoryParams);
-        memory.setOnClickListener(v -> toggleMemory(memory));
-        rootLayout.addView(controls);
-
-        Button mic = new Button(this);
-        mic.setText("🎙  हिंदी में बोलें");
-        styleButton(mic, true);
-        LinearLayout.LayoutParams micParams = new LinearLayout.LayoutParams(-1, dp(50));
-        micParams.setMargins(0, dp(8), 0, dp(4));
-        rootLayout.addView(mic, micParams);
-        mic.setOnClickListener(v -> startListening());
-
-        TextView note = label("Arohi: आपकी मैनेजर  •  आप: Owner / CEO", 10, Color.GRAY);
-        note.setGravity(Gravity.CENTER);
-        rootLayout.addView(note, new LinearLayout.LayoutParams(-1, dp(22)));
-
+        input.setVisibility(View.GONE);
+        chatCard = new LinearLayout(this);
+        chatCard.setVisibility(View.GONE);
+        themeButton = new Button(this);
         setContentView(rootLayout);
-        applyTheme();
+    }
+
+    private void showSettings() {
+        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस सुनना रोकें", "वॉइस सुनना फिर चालू करें"};
+        new AlertDialog.Builder(this)
+                .setTitle("Arohi AI — Settings")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        Button temp = new Button(this);
+                        toggleMemory(temp);
+                    } else if (which == 1) {
+                        showTextCommand();
+                    } else if (which == 2) {
+                        voiceLoopEnabled = false;
+                        if (recognizer != null) recognizer.cancel();
+                        status("वॉइस सुनना बंद है");
+                    } else if (which == 3) {
+                        voiceLoopEnabled = true;
+                        awaitingCommand = false;
+                        startListening();
+                    }
+                }).setNegativeButton("बंद करें", null).show();
+    }
+
+    private void showTextCommand() {
+        EditText entry = new EditText(this);
+        entry.setSingleLine(false);
+        entry.setHint("आरोही को अपना कमांड लिखें");
+        new AlertDialog.Builder(this)
+                .setTitle("Arohi AI — Chat")
+                .setView(entry)
+                .setPositiveButton("भेजें", (d, w) -> {
+                    String q = entry.getText().toString().trim();
+                    if (!q.isEmpty()) handleCommand(q);
+                })
+                .setNegativeButton("रद्द करें", null).show();
+    }
+
+    private void status(String value) {
+        if (statusText != null) statusText.setText(value);
+    }
+
+    private class OrbView extends View {
+        private final android.graphics.Paint paint = new android.graphics.Paint(3);
+        private final android.graphics.Paint glow = new android.graphics.Paint(3);
+        private long started = System.currentTimeMillis();
+
+        OrbView(Activity context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth()/2f, cy = getHeight()/2f;
+            float t = (System.currentTimeMillis()-started)/1000f;
+            float pulse = 1f + 0.035f*(float)Math.sin(t*2.1);
+            float r = Math.min(getWidth(),getHeight())*0.34f*pulse;
+            glow.setShader(new android.graphics.RadialGradient(cx,cy,r*1.65f,
+                    new int[]{0x6655E9FF,0x223B82FF,0x003B82FF},null,android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx,cy,r*1.65f,glow);
+            paint.setShader(new android.graphics.RadialGradient(cx-r*.28f,cy-r*.34f,r*1.45f,
+                    new int[]{0xFFFFFFFF,0xFF75E8FF,0xFF2576D9,0xFF101B50},null,android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx,cy,r,paint);
+            paint.setShader(null);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(2.5f);
+            paint.setColor(0xAA8DEBFF);
+            canvas.drawCircle(cx,cy,r*1.12f,paint);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            postInvalidateDelayed(40);
+        }
     }
 
     @Override public void onInit(int status) {
@@ -252,40 +292,81 @@ private Runnable timerRunnable;
     }
 
     private void speak(String text) {
-        if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "solid_reply");
+        if (ttsReady) {
+            String id = "arohi_" + (++utteranceCounter);
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String utteranceId) {}
+                @Override public void onDone(String utteranceId) {
+                    mainHandler.postDelayed(() -> {
+                        if (voiceLoopEnabled && !isFinishing()) startListening();
+                    }, 450);
+                }
+                @Override public void onError(String utteranceId) {
+                    mainHandler.post(() -> {
+                        if (voiceLoopEnabled && !isFinishing()) startListening();
+                    });
+                }
+            });
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
+        }
     }
 
     private void startListening() {
+        if (!voiceLoopEnabled || isFinishing()) return;
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            Toast.makeText(this, "इस फोन में आवाज़ पहचानने की सुविधा उपलब्ध नहीं है।", Toast.LENGTH_LONG).show();
+            status("इस फोन में Speech Recognition उपलब्ध नहीं है");
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             return;
         }
-        if (recognizer != null) recognizer.destroy();
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-        recognizer.setRecognitionListener(new RecognitionListener() {
-            @Override public void onReadyForSpeech(Bundle p) { addLine("Arohi AI", "सुन रही हूँ..."); }
-            @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float r) {}
-            @Override public void onBufferReceived(byte[] b) {}
-            @Override public void onEndOfSpeech() {}
-            @Override public void onError(int e) { addLine("Arohi AI", "आवाज़ समझ नहीं आई। फिर से कोशिश करें।"); }
-            @Override public void onResults(Bundle b) {
-                ArrayList<String> results = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (results != null && !results.isEmpty()) handleCommand(results.get(0));
-            }
-            @Override public void onPartialResults(Bundle b) {}
-            @Override public void onEvent(int t, Bundle p) {}
-        });
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN");
-        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-        recognizer.startListening(i);
+        try {
+            if (recognizer != null) { recognizer.cancel(); recognizer.destroy(); }
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle p) { status(awaitingCommand ? "जी, अपना कमांड बताइए" : "“हे आरोही” सुन रही हूँ"); }
+                @Override public void onBeginningOfSpeech() { status("सुन रही हूँ..."); }
+                @Override public void onRmsChanged(float r) {}
+                @Override public void onBufferReceived(byte[] b) {}
+                @Override public void onEndOfSpeech() { status("समझ रही हूँ..."); }
+                @Override public void onError(int e) {
+                    if (voiceLoopEnabled) mainHandler.postDelayed(() -> startListening(), 1200);
+                }
+                @Override public void onResults(Bundle b) {
+                    ArrayList<String> results = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String spoken = (results == null || results.isEmpty()) ? "" : results.get(0).trim();
+                    String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
+                    if (!awaitingCommand) {
+                        if (normalized.contains("हे आरोही") || normalized.contains("है आरोही")
+                                || normalized.equals("आरोही") || normalized.contains("hey arohi")
+                                || normalized.contains("hey arohi")) {
+                            awaitingCommand = true;
+                            status("जी, बताइए");
+                            speak("जी, बताइए।");
+                        } else {
+                            status("“हे आरोही” सुन रही हूँ");
+                            mainHandler.postDelayed(() -> startListening(), 500);
+                        }
+                    } else {
+                        awaitingCommand = false;
+                        if (!spoken.isEmpty()) handleCommand(spoken);
+                        else mainHandler.postDelayed(() -> startListening(), 500);
+                    }
+                }
+                @Override public void onPartialResults(Bundle b) {}
+                @Override public void onEvent(int t, Bundle p) {}
+            });
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN");
+            i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            recognizer.startListening(i);
+        } catch (Exception ex) {
+            mainHandler.postDelayed(() -> startListening(), 1500);
+        }
     }
 
     private String cleanAnswer(String text) {
@@ -345,7 +426,7 @@ private Runnable timerRunnable;
     private String smallTalkAnswer(String text) {
         String n = text.toLowerCase(Locale.ROOT).trim();
         if (n.matches(".*(तुम्हारा नाम|आपका नाम|तुम कौन|आप कौन|who are you).*")) {
-            return "मेरा नाम अरोही है। मैं आपकी स्मार्ट हिंदी AI असिस्टेंट हूँ।";
+            return "मेरा नाम आरोही है। मैं आपकी स्मार्ट हिंदी AI असिस्टेंट हूँ।";
         }
         if (n.matches(".*(कैसी हो|कैसे हो|कैसी हैं|how are you).*")) {
             return "मैं ठीक हूँ। बताइए, मैं आपकी क्या मदद करूँ?";
