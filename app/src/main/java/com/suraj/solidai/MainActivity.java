@@ -785,14 +785,28 @@ private Runnable listeningRestart;
 
     // Discover launchable apps dynamically; no per-app package list is required.
     private String normalizeAppName(String value) {
-        return value.toLowerCase(Locale.ROOT)
+        String normalized = value.toLowerCase(Locale.ROOT)
                 .replaceAll("[^\\p{L}\\p{N}]+", "")
                 .trim();
+        // Common Hindi speech-recognition spellings mapped to Play Store app names.
+        if (normalized.equals("यूट्यूब") || normalized.equals("युट्यूब")
+                || normalized.equals("यूटुब") || normalized.equals("युटुब")) return "youtube";
+        if (normalized.equals("व्हाट्सएप") || normalized.equals("व्हाट्सअप")
+                || normalized.equals("व्हाट्सऐप") || normalized.equals("व्हाट्सएपबिजनेस")) {
+            return normalized.equals("व्हाट्सएपबिजनेस") ? "whatsappbusiness" : "whatsapp";
+        }
+        if (normalized.equals("फेसबुक")) return "facebook";
+        if (normalized.equals("इंस्टाग्राम")) return "instagram";
+        if (normalized.equals("जीमेल")) return "gmail";
+        if (normalized.equals("क्रोम")) return "chrome";
+        if (normalized.equals("कैलकुलेटर")) return "calculator";
+        if (normalized.equals("कैमरा")) return "camera";
+        return normalized;
     }
 
     private boolean isRestrictedAppName(String label, String packageName) {
         String text = (label + " " + packageName).toLowerCase(Locale.ROOT);
-        // Keep the voice launcher away from clearly age-restricted app categories.
+        // Avoid launching clearly age-restricted app categories from voice commands.
         String blocked = "(^|[^a-z0-9])(casino|gambling|poker|slots|adult|porn|xxx|vape|cigarette|tobacco|liquor|alcohol|cannabis|marijuana|weed|steroid)([^a-z0-9]|$)";
         if (text.matches("(?s).*" + blocked + ".*")) return true;
         return text.contains("जुआ") || text.contains("शराब") || text.contains("नशा")
@@ -801,26 +815,20 @@ private Runnable listeningRestart;
 
     private boolean handleGenericAppLaunch(String raw) {
         String lower = raw.toLowerCase(Locale.ROOT);
-        boolean isOpenRequest = lower.matches(".*(खोल|ओपन|open|launch|start|चालू करो|शुरू करो).*");
+        boolean isOpenRequest = lower.matches("(?s).*(खोल|ओपन|open|launch|start|चलाओ|चला दो|चालू करो|शुरू करो|लॉन्च).*");
         if (!isOpenRequest) return false;
 
-        // Strip command words and polite fillers wherever they occur. This accepts
-        // "Instagram खोलो", "मुझे Instagram ऐप खोलकर दो", and "open Instagram".
+        // Remove wake words and command/filler words; the remaining phrase is the app name.
         String target = raw
                 .replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
-                .replace("हे जार्विस", " ").replace("जार्विस", " ").replace("जर्विस", " ")
+                .replace("हे जार्विस", " ").replace("जार्विस", " ")
+                .replace("जर्विस", " ").replace("जारविस", " ")
                 .replaceAll("(?i)\\b(open|launch|start|please|kindly|app|application)\\b", " ")
-                .replaceAll("(खोल दो|खोलो|खोलना|खोलिए|खोलें|खोलकर दो|खोलकर|ओपन करो|ओपन|चालू करो|शुरू करो)", " ")
-                .replaceAll("(मुझे|मेरे लिए|कृपया|जरा|एक बार|फोन में|मोबाइल में|मेरे मोबाइल में|मेरे फोन में|ऐप|एप्लिकेशन|को)", " ")
+                .replaceAll("(खोल दो|खोलो|खोलना|खोलिए|खोलें|खोलकर दो|खोलकर|ओपन करो|ओपन कर दो|ओपन|चालू करो|शुरू करो|चलाओ|चला दो|लॉन्च करो|लॉन्च)", " ")
+                .replaceAll("(मुझे|मेरे लिए|कृपया|जरा|एक बार|फोन में|मोबाइल में|मेरे मोबाइल में|मेरे फोन में|ऐप|एप|एप्लिकेशन|को|नाम का|नाम की)", " ")
                 .replaceAll("[!?।,.]+", " ").trim();
+
         String wanted = normalizeAppName(target);
-        if (wanted.equals("व्हाट्सएप") || wanted.equals("व्हाट्सअप")) wanted = "whatsapp";
-        else if (wanted.equals("इंस्टाग्राम")) wanted = "instagram";
-        else if (wanted.equals("फेसबुक")) wanted = "facebook";
-        else if (wanted.equals("यूट्यूब")) wanted = "youtube";
-        else if (wanted.equals("जीमेल")) wanted = "gmail";
-        else if (wanted.equals("कैलकुलेटर")) wanted = "calculator";
-        else if (wanted.equals("क्रोम")) wanted = "chrome";
         if (wanted.isEmpty()) {
             reply("कौन-सा ऐप खोलना है, उसका नाम बताइए।");
             return true;
@@ -832,22 +840,27 @@ private Runnable listeningRestart;
         ArrayList<ResolveInfo> matches = new ArrayList<>();
         java.util.HashSet<String> matchedPackages = new java.util.HashSet<>();
         int bestScore = 0;
+
         for (ResolveInfo info : installed) {
             if (info.activityInfo == null) continue;
             String packageName = info.activityInfo.packageName;
             if (matchedPackages.contains(packageName)) continue;
             String label = info.loadLabel(getPackageManager()).toString();
             if (isRestrictedAppName(label, packageName)) continue;
+
             String shortPackage = packageName.substring(packageName.lastIndexOf('.') + 1)
                     .replace("_", "");
             String normalizedLabel = normalizeAppName(label);
             String normalizedPackage = normalizeAppName(shortPackage);
             int score = 0;
-            if (wanted.equals(normalizedLabel) || wanted.equals(normalizedPackage)) score = 100;
-            else if (normalizedLabel.startsWith(wanted) || normalizedPackage.startsWith(wanted)) score = 85;
-            else if (wanted.startsWith(normalizedLabel) || wanted.startsWith(normalizedPackage)) score = 75;
-            else if (normalizedLabel.length() >= 3 && wanted.contains(normalizedLabel)) score = 65;
-            else if (normalizedPackage.length() >= 4 && wanted.contains(normalizedPackage)) score = 55;
+
+            if (wanted.equals(normalizedLabel) || wanted.equals(normalizedPackage)) score = 120;
+            else if (normalizedLabel.startsWith(wanted) || normalizedPackage.startsWith(wanted)) score = 100;
+            else if (wanted.startsWith(normalizedLabel) || wanted.startsWith(normalizedPackage)) score = 90;
+            else if (wanted.contains(normalizedLabel) && normalizedLabel.length() >= 4) score = 80;
+            else if (normalizedLabel.contains(wanted) && wanted.length() >= 4) score = 75;
+            else if (wanted.contains(normalizedPackage) && normalizedPackage.length() >= 5) score = 65;
+
             if (score > bestScore) {
                 bestScore = score;
                 matches.clear();
@@ -861,7 +874,7 @@ private Runnable listeningRestart;
         }
 
         if (matches.isEmpty()) {
-            reply("सर, '" + target + "' नाम का कोई लॉन्च होने वाला इंस्टॉल ऐप नहीं मिला। ऐप का नाम दोबारा बताइए।");
+            reply("फोन में '" + target + "' नाम का लॉन्च होने वाला इंस्टॉल ऐप नहीं मिला। ऐप का नाम फिर से बोलें।");
             return true;
         }
         if (matches.size() > 1) {
