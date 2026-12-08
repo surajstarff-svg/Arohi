@@ -227,16 +227,18 @@ public class WakeListeningService extends Service {
                     stopAudioEngine();
                     releaseCpuWakeLock();
                 } else if (audioEngine == null || !audioEngine.isCapturing()) {
-                    scheduleEngineRetry();
+                    scheduleEngineRetry(visible);
                 }
             }
         });
         audioEngine.start();
     }
 
-    private void scheduleEngineRetry() {
+    private void scheduleEngineRetry(String cause) {
         if (!backgroundListening || engineRetry != null) return;
-        latestReply = "माइक्रोफोन/मॉडल शुरू नहीं हुआ — 5 सेकंड में दोबारा कोशिश होगी…";
+        String detail = (cause == null || cause.trim().isEmpty())
+                ? "शुरू होने का कारण उपलब्ध नहीं है।" : cause.trim();
+        latestReply = detail + " — 5 सेकंड में दोबारा कोशिश होगी…";
         broadcast(ACTION_STATUS, latestReply);
         updateNotification(false);
         engineRetry = () -> {
