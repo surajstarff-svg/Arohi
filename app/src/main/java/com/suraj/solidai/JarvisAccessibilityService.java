@@ -1,0 +1,44 @@
+package com.suraj.solidai;
+import android.accessibilityservice.AccessibilityService;
+import android.os.Bundle;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+public class JarvisAccessibilityService extends AccessibilityService {
+ private static volatile JarvisAccessibilityService instance;
+ @Override protected void onServiceConnected(){super.onServiceConnected();instance=this;}
+ @Override public void onAccessibilityEvent(AccessibilityEvent event){}
+ @Override public void onInterrupt(){instance=null;}
+ @Override public void onDestroy(){if(instance==this)instance=null;super.onDestroy();}
+ public static boolean clickVisibleText(String target){
+  JarvisAccessibilityService s=instance;if(s==null||target==null||target.trim().isEmpty())return false;
+  String wanted=normal(target);if(isSensitiveAction(wanted))return false;
+  AccessibilityNodeInfo root=s.getRootInActiveWindow();if(root==null)return false;
+  List<AccessibilityNodeInfo> matches=new ArrayList<>();collect(root,wanted,matches);
+  if(matches.size()!=1)return false;
+  AccessibilityNodeInfo node=matches.get(0),clickable=node;
+  while(clickable!=null&&!clickable.isClickable())clickable=clickable.getParent();
+  return clickable!=null&&clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+ }
+ private static void collect(AccessibilityNodeInfo n,String wanted,List<AccessibilityNodeInfo> out){
+  if(n==null||out.size()>1||!n.isVisibleToUser())return;
+  CharSequence t=n.getText(),d=n.getContentDescription();
+  if(wanted.equals(normal(t==null?"":t.toString()))||wanted.equals(normal(d==null?"":d.toString())))out.add(AccessibilityNodeInfo.obtain(n));
+  for(int i=0;i<n.getChildCount()&&out.size()<=1;i++)collect(n.getChild(i),wanted,out);
+ }
+ public static boolean typeIntoFocusedField(String value){
+  JarvisAccessibilityService s=instance;if(s==null||value==null||value.length()>2000)return false;
+  AccessibilityNodeInfo root=s.getRootInActiveWindow();if(root==null)return false;
+  AccessibilityNodeInfo f=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+  if(f==null||!f.isEditable()||!f.isEnabled()||f.isPassword())return false;
+  Bundle b=new Bundle();b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+  return f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,b);
+ }
+ private static String normal(String v){return v.toLowerCase(Locale.ROOT).replaceAll("\\s+"," ").trim();}
+ private static boolean isSensitiveAction(String v){
+  String[] blocked={"send","भेज","pay","भुगतान","खरीद","buy","purchase","delete","डिलीट","हटाएँ","हटाओ","transfer","ट्रांसफर","post","publish","प्रकाशित","submit","जमा करें","confirm","पुष्टि"};
+  for(String x:blocked)if(v.contains(x))return true;return false;
+ }
+}
