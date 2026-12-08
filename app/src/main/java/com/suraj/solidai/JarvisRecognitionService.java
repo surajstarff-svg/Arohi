@@ -3,10 +3,11 @@ package com.suraj.solidai;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
+import android.os.Bundle;
+import android.os.RemoteException;
 import android.speech.RecognitionListener;
 import android.speech.RecognitionService;
 import android.speech.SpeechRecognizer;
-import android.os.Bundle;
 
 import java.util.List;
 
@@ -31,6 +32,46 @@ public class JarvisRecognitionService extends RecognitionService {
         return null;
     }
 
+    private void notifyError(Callback callback, int error) {
+        if (callback == null) return;
+        try { callback.error(error); } catch (RemoteException ignored) {}
+    }
+
+    private void notifyReady(Callback callback, Bundle params) {
+        if (callback == null) return;
+        try { callback.readyForSpeech(params); } catch (RemoteException ignored) {}
+    }
+
+    private void notifyBeginning(Callback callback) {
+        if (callback == null) return;
+        try { callback.beginningOfSpeech(); } catch (RemoteException ignored) {}
+    }
+
+    private void notifyRms(Callback callback, float rms) {
+        if (callback == null) return;
+        try { callback.rmsChanged(rms); } catch (RemoteException ignored) {}
+    }
+
+    private void notifyBuffer(Callback callback, byte[] buffer) {
+        if (callback == null) return;
+        try { callback.bufferReceived(buffer); } catch (RemoteException ignored) {}
+    }
+
+    private void notifyEnd(Callback callback) {
+        if (callback == null) return;
+        try { callback.endOfSpeech(); } catch (RemoteException ignored) {}
+    }
+
+    private void notifyResults(Callback callback, Bundle results) {
+        if (callback == null) return;
+        try { callback.results(results); } catch (RemoteException ignored) {}
+    }
+
+    private void notifyPartial(Callback callback, Bundle results) {
+        if (callback == null) return;
+        try { callback.partialResults(results); } catch (RemoteException ignored) {}
+    }
+
     @Override
     protected void onStartListening(Intent recognizerIntent, Callback callback) {
         releaseDelegate();
@@ -38,41 +79,41 @@ public class JarvisRecognitionService extends RecognitionService {
         ComponentName external = findExternalRecognizer();
         if (external == null) {
             activeCallback = null;
-            callback.error(SpeechRecognizer.ERROR_SERVER);
+            notifyError(callback, SpeechRecognizer.ERROR_SERVER);
             return;
         }
         try {
             delegate = SpeechRecognizer.createSpeechRecognizer(this, external);
             delegate.setRecognitionListener(new RecognitionListener() {
                 @Override public void onReadyForSpeech(Bundle params) {
-                    if (activeCallback != null) activeCallback.readyForSpeech(params);
+                    notifyReady(activeCallback, params);
                 }
                 @Override public void onBeginningOfSpeech() {
-                    if (activeCallback != null) activeCallback.beginningOfSpeech();
+                    notifyBeginning(activeCallback);
                 }
                 @Override public void onRmsChanged(float rmsdB) {
-                    if (activeCallback != null) activeCallback.rmsChanged(rmsdB);
+                    notifyRms(activeCallback, rmsdB);
                 }
                 @Override public void onBufferReceived(byte[] buffer) {
-                    if (activeCallback != null) activeCallback.bufferReceived(buffer);
+                    notifyBuffer(activeCallback, buffer);
                 }
                 @Override public void onEndOfSpeech() {
-                    if (activeCallback != null) activeCallback.endOfSpeech();
+                    notifyEnd(activeCallback);
                 }
                 @Override public void onError(int error) {
                     Callback current = activeCallback;
                     activeCallback = null;
-                    if (current != null) current.error(error);
+                    notifyError(current, error);
                     releaseDelegate();
                 }
                 @Override public void onResults(Bundle results) {
                     Callback current = activeCallback;
                     activeCallback = null;
-                    if (current != null) current.results(results);
+                    notifyResults(current, results);
                     releaseDelegate();
                 }
                 @Override public void onPartialResults(Bundle partialResults) {
-                    if (activeCallback != null) activeCallback.partialResults(partialResults);
+                    notifyPartial(activeCallback, partialResults);
                 }
                 @Override public void onEvent(int eventType, Bundle params) {}
             });
@@ -81,7 +122,7 @@ public class JarvisRecognitionService extends RecognitionService {
             Callback current = activeCallback;
             activeCallback = null;
             releaseDelegate();
-            if (current != null) current.error(SpeechRecognizer.ERROR_CLIENT);
+            notifyError(current, SpeechRecognizer.ERROR_CLIENT);
         }
     }
 
@@ -91,11 +132,11 @@ public class JarvisRecognitionService extends RecognitionService {
             try {
                 delegate.stopListening();
             } catch (Exception error) {
-                callback.error(SpeechRecognizer.ERROR_CLIENT);
+                notifyError(callback, SpeechRecognizer.ERROR_CLIENT);
                 releaseDelegate();
             }
         } else {
-            callback.error(SpeechRecognizer.ERROR_CLIENT);
+            notifyError(callback, SpeechRecognizer.ERROR_CLIENT);
         }
     }
 
