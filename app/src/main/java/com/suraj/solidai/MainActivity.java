@@ -86,13 +86,22 @@ private Runnable listeningRestart;
         if (chat.length() == 0) {
             addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
-        voiceLoopEnabled = prefs.getBoolean("voice_enabled", true);
+        // Keep first launch reliable: voice starts only after the user enables it.
+        // A previously enabled voice session is restored defensively so service startup
+        // errors cannot crash the main screen.
+        voiceLoopEnabled = prefs.getBoolean("voice_enabled", false);
         mainHandler.postDelayed(() -> {
             if (voiceLoopEnabled) {
-                startVoiceService();
-                startListening();
+                try {
+                    startVoiceService();
+                    startListening();
+                } catch (RuntimeException e) {
+                    voiceLoopEnabled = false;
+                    prefs.edit().putBoolean("voice_enabled", false).apply();
+                    status("वॉइस सेवा शुरू नहीं हो सकी। Settings से दोबारा अनुमति दें।");
+                }
             } else {
-                status("वॉइस मोड बंद है");
+                status("वॉइस मोड बंद है — Settings से चालू करें");
             }
         }, 700);
     }
@@ -367,8 +376,15 @@ private Runnable listeningRestart;
         if (!voiceLoopEnabled || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
         Intent service = new Intent(this, WakeListeningService.class);
         service.setAction(WakeListeningService.ACTION_START);
-        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
-        else startService(service);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+            else startService(service);
+        } catch (SecurityException | IllegalStateException e) {
+            // Keep JARVIS usable even when Android blocks microphone foreground service startup.
+            voiceLoopEnabled = false;
+            if (prefs != null) prefs.edit().putBoolean("voice_enabled", false).apply();
+            status("Android ने वॉइस सेवा रोक दी। ऐप खुला रहेगा; Settings से वॉइस फिर चालू करें।");
+        }
     }
 
     private void setBackgroundWakeListening(boolean enabled) {
