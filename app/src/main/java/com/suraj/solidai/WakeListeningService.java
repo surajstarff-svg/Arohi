@@ -17,6 +17,7 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import org.json.JSONObject;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -49,7 +50,7 @@ public class WakeListeningService extends Service {
     private final ExecutorService answerExecutor = Executors.newSingleThreadExecutor();
     private TextToSpeech backgroundTts;
     private boolean ttsReady = false;
-    private volatile String latestReply = "Hey JARVIS wake word सुन रहा है";
+    private volatile String latestReply = "";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
@@ -70,6 +71,25 @@ public class WakeListeningService extends Service {
                 ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED;
             }
         });
+        if (backgroundTts != null) {
+            backgroundTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String utteranceId) {}
+                @Override public void onDone(String utteranceId) {
+                    handler.post(() -> {
+                        if (backgroundListening && commandMode && !wakeNotificationShown) {
+                            scheduleRecognition(350);
+                        }
+                    });
+                }
+                @Override public void onError(String utteranceId) {
+                    handler.post(() -> {
+                        if (backgroundListening && commandMode && !wakeNotificationShown) {
+                            scheduleRecognition(700);
+                        }
+                    });
+                }
+            });
+        }
         createChannel();
         startForeground(NOTIFICATION_ID, buildNotification(false));
     }
@@ -302,15 +322,13 @@ public class WakeListeningService extends Service {
                         String clickTarget = extractClickTarget(spoken);
                         if (backgroundListening && commandMode && gesture != null) {
                             boolean performed = JarvisAccessibilityService.scrollOrSwipe(gesture);
-                            deliverReply(performed ? "स्क्रॉल कर दिया।" : "स्क्रॉल नहीं हो सका। सक्रिय ऐप की स्क्रीन या Accessibility अनुमति जाँचें।");
-                            scheduleRecognition(performed ? 900 : 1300);
+                            deliverReply(performed ? "स्क्रॉल कमांड भेज दी है।" : "स्क्रॉल नहीं हो सका। सक्रिय ऐप की स्क्रीन या Accessibility अनुमति जाँचें।");
                         } else if (backgroundListening && commandMode && clickTarget != null) {
                             // Tap the currently visible app directly. Do not open JARVIS
                             // over WhatsApp first, or the accessibility target would change.
                             boolean performed = JarvisAccessibilityService.clickVisibleText(clickTarget);
                             wakeNotificationShown = false;
-                            deliverReply(performed ? clickTarget + " पर टैप कर दिया।" : clickTarget + " नाम का क्लिक करने योग्य विकल्प स्क्रीन पर नहीं मिला।");
-                            scheduleRecognition(performed ? 900 : 1300);
+                            deliverReply(performed ? clickTarget + " पर टैप कमांड भेज दी है।" : clickTarget + " नाम का क्लिक करने योग्य विकल्प स्क्रीन पर नहीं मिला।");
                         } else if (backgroundListening && commandMode && !spoken.isEmpty()) {
                             // Keep the current app in front: answer questions from this service.
                             wakeNotificationShown = true;
@@ -346,7 +364,13 @@ public class WakeListeningService extends Service {
         latestReply = message;
         updateNotification(false);
         if (ttsReady && backgroundTts != null) {
-            backgroundTts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply_" + System.currentTimeMillis());
+            String utteranceId = "jarvis_reply_" + System.currentTimeMillis();
+            int result = backgroundTts.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+            if (result == TextToSpeech.ERROR && backgroundListening && commandMode) {
+                scheduleRecognition(700);
+            }
+        } else if (backgroundListening && commandMode) {
+            scheduleRecognition(700);
         }
     }
 
@@ -390,7 +414,6 @@ public class WakeListeningService extends Service {
             handler.post(() -> {
                 wakeNotificationShown = false;
                 deliverReply(finalAnswer);
-                if (backgroundListening && commandMode) scheduleRecognition(1600);
             });
         });
     }
