@@ -128,7 +128,7 @@ public final class ContinuousAudioEngine {
             } catch (Exception e) {
                 stop();
                 main.post(() -> listener.onError("आवाज़ पहचान इंजन शुरू नहीं हुआ: "
-                        (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())));
+                        + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())));
             }
         });
     }
