@@ -1144,20 +1144,30 @@ private Runnable listeningRestart;
                 q.contains("सो जाओ") || q.contains("सुनना बंद") ||
                 q.contains("stop listening") || q.contains("go to sleep") ||
                 q.equals("sleep") || q.contains("shut down listening")) {
-            voiceLoopEnabled = false;
-            prefs.edit().putBoolean("voice_enabled", false)
-                    .putBoolean("continuous_command_mode", false).apply();
+            // Keep the service alive in wake-word-only mode. The user can reactivate
+            // JARVIS by voice from this screen or any other foreground app.
+            voiceLoopEnabled = true;
+            prefs.edit().putBoolean("voice_enabled", true)
+                    .putBoolean("continuous_command_mode", false)
+                    .putBoolean("voice_user_disabled", false).apply();
             awaitingCommand = false;
             if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
             listeningRestart = null;
             recognitionActive = false;
             if (recognizer != null) {
-                try { recognizer.cancel(); } catch (Exception ignored) {}
+                try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
+                recognizer = null;
             }
-            stopVoiceService();
-            status("JARVIS स्लीप मोड में है");
-            addLine("JARVIS", "जी सर। मैंने सुनना बंद कर दिया है।");
-            if (ttsReady) tts.speak("जी सर। मैंने सुनना बंद कर दिया है।", TextToSpeech.QUEUE_FLUSH, null, "jarvis_sleep_ack");
+            startVoiceService();
+            status("JARVIS स्लीप मोड में है — केवल JARVIS wake word सुनेगा");
+            addLine("JARVIS", "जी सर। अब मैं केवल JARVIS कहकर दोबारा चालू करने का इंतज़ार करूँगा।");
+            if (ttsReady) {
+                tts.speak("जी सर। अब मैं केवल JARVIS कहकर दोबारा चालू होने का इंतज़ार करूँगा।",
+                        TextToSpeech.QUEUE_FLUSH, null, "jarvis_sleep_ack");
+            }
+            mainHandler.postDelayed(() -> {
+                if (voiceLoopEnabled && !isFinishing()) setBackgroundWakeListening(true);
+            }, ttsReady ? 1700 : 300);
             return;
         }
 
