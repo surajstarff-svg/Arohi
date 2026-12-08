@@ -30,6 +30,28 @@ public class JarvisAccessibilityService extends AccessibilityService {
   if(wanted.equals(normal(t==null?"":t.toString()))||wanted.equals(normal(d==null?"":d.toString())))out.add(AccessibilityNodeInfo.obtain(n));
   for(int i=0;i<n.getChildCount()&&out.size()<=1;i++)collect(n.getChild(i),wanted,out);
  }
+ public static boolean scrollOrSwipe(String direction){
+  JarvisAccessibilityService s=instance;
+  if(s==null||direction==null)return false;
+  if("down".equals(direction)||"up".equals(direction)){
+   AccessibilityNodeInfo root=s.getRootInActiveWindow();
+   if(root!=null){
+    int action="down".equals(direction)
+      ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+      : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+    if(scrollNode(root,action))return true;
+   }
+  }
+  return swipe(direction);
+ }
+ private static boolean scrollNode(AccessibilityNodeInfo node,int action){
+  if(node==null||!node.isVisibleToUser())return false;
+  if(node.isScrollable()&&node.performAction(action))return true;
+  for(int i=0;i<node.getChildCount();i++){
+   if(scrollNode(node.getChild(i),action))return true;
+  }
+  return false;
+ }
  public static boolean swipe(String direction){
   JarvisAccessibilityService s=instance;
   if(s==null||direction==null)return false;
