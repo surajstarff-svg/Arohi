@@ -54,6 +54,8 @@ public class WakeListeningService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_START : intent.getAction();
         if (ACTION_STOP.equals(action)) {
+            getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
+                    .putBoolean("voice_enabled", false).apply();
             stopBackgroundRecognition();
             stopForeground(true);
             stopSelf();
