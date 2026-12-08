@@ -147,10 +147,14 @@ public class WakeListeningService extends Service {
                     @Override public void onBeginningOfSpeech() {}
                     @Override public void onRmsChanged(float rmsdB) {}
                     @Override public void onBufferReceived(byte[] buffer) {}
-                    @Override public void onEndOfSpeech() { recognitionRunning = false; }
+                    // Keep the recognizer busy until a final result or error arrives.
+                    // Some engines call onEndOfSpeech before onResults; clearing the flag
+                    // there can trigger a second listen request while the first is finalizing.
+                    @Override public void onEndOfSpeech() {}
                     @Override public void onError(int error) {
                         recognitionRunning = false;
-                        scheduleRecognition(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1500 : 900);
+                        resetRecognizerAfterError();
+                        scheduleRecognition(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1800 : 1100);
                     }
                     @Override public void onResults(android.os.Bundle results) {
                         recognitionRunning = false;
@@ -208,16 +212,29 @@ public class WakeListeningService extends Service {
     // Match direction and swipe words in either order, including common Hindi speech variants.
     private String detectSwipeDirection(String spoken) {
         if (spoken == null || spoken.isEmpty()) return null;
-        boolean swipe = spoken.contains("स्वाइप") || spoken.contains("स्क्रॉल") ||
-                spoken.contains("scroll") || spoken.contains("swipe");
-        if (!swipe) return null;
+        boolean scrollCommand = spoken.contains("स्वाइप") || spoken.contains("स्क्रॉल")
+                || spoken.contains("स्क्रोल") || spoken.contains("scroll")
+                || spoken.contains("swipe");
+        if (!scrollCommand) return null;
+
+        // Direction may be spoken before or after "scroll". If omitted, scroll down.
         if (spoken.contains("ऊपर") || spoken.contains("up")) return "up";
         if (spoken.contains("नीचे") || spoken.contains("down")) return "down";
-        if (spoken.contains("बाएँ") || spoken.contains("बायें") ||
-                spoken.contains("बाएं") || spoken.contains("left")) return "left";
-        if (spoken.contains("दाएँ") || spoken.contains("दायें") ||
-                spoken.contains("दाएं") || spoken.contains("right")) return "right";
-        return null;
+        if (spoken.contains("बाएँ") || spoken.contains("बायें")
+                || spoken.contains("बाएं") || spoken.contains("left")) return "left";
+        if (spoken.contains("दाएँ") || spoken.contains("दायें")
+                || spoken.contains("दाएं") || spoken.contains("right")) return "right";
+        return "down";
+    }
+
+    private void resetRecognizerAfterError() {
+        // Xiaomi/Android speech engines can leave a recognizer stuck after an error.
+        // Recreate it before retrying instead of repeatedly restarting the same instance.
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) {}
+            try { recognizer.destroy(); } catch (Exception ignored) {}
+            recognizer = null;
+        }
     }
 
     private void stopBackgroundRecognition() {
