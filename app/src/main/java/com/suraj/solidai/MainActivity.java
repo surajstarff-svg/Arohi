@@ -26,6 +26,8 @@ import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.List;
+import android.content.pm.ResolveInfo;
 import java.util.Date;
 import java.util.Calendar;
 import java.util.Locale;
@@ -559,6 +561,87 @@ private Runnable listeningRestart;
         }
     }
 
+    // Discover launchable apps dynamically; no per-app package list is required.
+    private String normalizeAppName(String value) {
+        return value.toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", "")
+                .trim();
+    }
+
+    private boolean handleGenericAppLaunch(String raw) {
+        String target = raw.trim()
+                .replaceFirst("(?i)^.*?(जार्विस|जर्विस|jarvis|hey\\s+jarvis)\\s*", "")
+                .replaceFirst("(?i)^(कृपया\\s*)?(खोल दो|खोलो|खोलना|ओपन करो|ओपन|open|launch|start)\\s*", "")
+                .replaceFirst("(?i)\\s*(को\\s*)?(खोल दो|खोलो|खोलना|ओपन करो|ओपन|open|launch|start)$", "")
+                .replaceAll("[!?।,.]+$", "").trim();
+        if (target.isEmpty()) return false;
+
+        String lower = raw.toLowerCase(Locale.ROOT);
+        boolean isOpenRequest = lower.matches(".*(खोल|ओपन|open|launch|start).*");
+        if (!isOpenRequest) return false;
+
+        Intent query = new Intent(Intent.ACTION_MAIN);
+        query.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> installed = getPackageManager().queryIntentActivities(query, 0);
+        String wanted = normalizeAppName(target);
+        if (wanted.isEmpty()) return false;
+
+        ArrayList<ResolveInfo> matches = new ArrayList<>();
+        int bestScore = 0;
+        for (ResolveInfo info : installed) {
+            if (info.activityInfo == null) continue;
+            String label = info.loadLabel(getPackageManager()).toString();
+            String packageName = info.activityInfo.packageName;
+            String shortPackage = packageName.substring(packageName.lastIndexOf('.') + 1)
+                    .replace("_", "");
+            String normalizedLabel = normalizeAppName(label);
+            String normalizedPackage = normalizeAppName(shortPackage);
+            int score = 0;
+            if (wanted.equals(normalizedLabel) || wanted.equals(normalizedPackage)) score = 100;
+            else if (normalizedLabel.startsWith(wanted) || normalizedPackage.startsWith(wanted)) score = 80;
+            else if (normalizedLabel.contains(wanted) || wanted.contains(normalizedLabel)) score = 60;
+            if (score > bestScore) {
+                bestScore = score;
+                matches.clear();
+                matches.add(info);
+            } else if (score > 0 && score == bestScore) {
+                matches.add(info);
+            }
+        }
+
+        if (matches.isEmpty()) {
+            reply("सर, '" + target + "' नाम का लॉन्च होने वाला ऐप इस फोन में नहीं मिला। ऐप का सही नाम बताइए।");
+            return true;
+        }
+        if (matches.size() > 1) {
+            String[] labels = new String[matches.size()];
+            for (int i = 0; i < matches.size(); i++) {
+                labels[i] = matches.get(i).loadLabel(getPackageManager()).toString();
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("कौन-सा ऐप खोलना है?")
+                    .setItems(labels, (dialog, which) -> launchResolvedApp(matches.get(which)))
+                    .setNegativeButton("रद्द करें", null)
+                    .show();
+            return true;
+        }
+        launchResolvedApp(matches.get(0));
+        return true;
+    }
+
+    private void launchResolvedApp(ResolveInfo info) {
+        try {
+            Intent launch = new Intent(Intent.ACTION_MAIN);
+            launch.addCategory(Intent.CATEGORY_LAUNCHER);
+            launch.setClassName(info.activityInfo.packageName, info.activityInfo.name);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            reply(info.loadLabel(getPackageManager()).toString() + " खोल रहा हूँ।");
+        } catch (Exception e) {
+            reply("यह ऐप अभी नहीं खुल सका।");
+        }
+    }
+
     private void openSystemApp(String category, String appName) {
         try {
             Intent launch = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, category);
@@ -789,6 +872,7 @@ private Runnable listeningRestart;
             reply("नमस्ते " + (name.isEmpty() ? "" : name) + "! बताइए, मैं आपकी क्या मदद करूँ?");
             return;
         }
+        if (handleGenericAppLaunch(raw)) return;
         askAI(raw);
     }
 
