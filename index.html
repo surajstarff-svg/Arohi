@@ -1330,6 +1330,7 @@ async function startVision(kind){
   }
   visionVideo.srcObject=visionStream;
   visionVideo.style.display="block";
+  visionStream.getVideoTracks().forEach(track=>track.addEventListener("ended",stopVision,{once:true}));
   await visionVideo.play();
   const sourceWidth=visionVideo.videoWidth;
   const sourceHeight=visionVideo.videoHeight;
