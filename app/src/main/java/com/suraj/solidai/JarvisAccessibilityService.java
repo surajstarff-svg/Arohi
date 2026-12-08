@@ -72,7 +72,18 @@ public class JarvisAccessibilityService extends AccessibilityService {
   Bundle b=new Bundle();b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
   return f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,b);
  }
- private static String normal(String v){return v.toLowerCase(Locale.ROOT).replaceAll("\\s+"," ").trim();}
+ private static String normal(String v){
+  String value=v==null?"":v.toLowerCase(Locale.ROOT);
+  // Match spoken Hindi names to Latin-script labels in apps (e.g. "सूरज पोरवाल"
+  // to "Suraj Porwal"). Transliteration is local and does not send screen text online.
+  if(android.os.Build.VERSION.SDK_INT>=24){
+   try{
+    value=android.icu.text.Transliterator.getInstance("Devanagari-Latin; Latin-ASCII")
+      .transliterate(value).toLowerCase(Locale.ROOT);
+   }catch(Exception ignored){}
+  }
+  return value.replace('v','w').replaceAll("[^\\p{L}\\p{N}]+"," ").replaceAll("\\s+"," ").trim();
+ }
  private static boolean isSensitiveAction(String v){
   String[] blocked={"send","भेज","pay","भुगतान","खरीद","buy","purchase","delete","डिलीट","हटाएँ","हटाओ","transfer","ट्रांसफर","post","publish","प्रकाशित","submit","जमा करें","confirm","पुष्टि"};
   for(String x:blocked)if(v.contains(x))return true;return false;
