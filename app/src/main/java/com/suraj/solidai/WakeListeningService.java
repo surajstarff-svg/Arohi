@@ -275,10 +275,18 @@ public class WakeListeningService extends Service {
                         }
 
                         String gesture = detectSwipeDirection(spoken);
+                        String clickTarget = extractClickTarget(spoken);
                         if (backgroundListening && commandMode && gesture != null) {
                             boolean performed = JarvisAccessibilityService.scrollOrSwipe(gesture);
                             updateNotification(false);
                             scheduleRecognition(performed ? 650 : 1100);
+                        } else if (backgroundListening && commandMode && clickTarget != null) {
+                            // Tap the currently visible app directly. Do not open JARVIS
+                            // over WhatsApp first, or the accessibility target would change.
+                            boolean performed = JarvisAccessibilityService.clickVisibleText(clickTarget);
+                            wakeNotificationShown = false;
+                            updateNotification(false);
+                            scheduleRecognition(performed ? 700 : 1200);
                         } else if (backgroundListening && commandMode && !spoken.isEmpty()) {
                             // The existing VoiceInteraction flow routes normal commands
                             // into JARVIS. When MainActivity moves back to background,
@@ -331,6 +339,19 @@ public class WakeListeningService extends Service {
         if (spoken.contains("दाएँ") || spoken.contains("दायें")
                 || spoken.contains("दाएं") || spoken.contains("right")) return "right";
         return "down";
+    }
+
+    private String extractClickTarget(String spoken) {
+        if (spoken == null || spoken.trim().isEmpty()) return null;
+        String value = spoken.trim();
+        java.util.regex.Matcher suffix = java.util.regex.Pattern.compile(
+                "^(?:इस स्क्रीन पर\\s*)?(.+?)\\s*(?:पर\\s*)?(?:क्लिक करो|क्लिक करें|क्लिक|दबाओ|दबा दो|दबाएँ|दबाइए|प्रेस करो|प्रेस|click|tap|press)(?:\\s*करो|\\s*करें)?$",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
+        java.util.regex.Matcher prefix = java.util.regex.Pattern.compile(
+                "^(?:click|tap|press)\\s+(.+?)$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
+        if (suffix.matches()) return suffix.group(1).trim();
+        if (prefix.matches()) return prefix.group(1).trim();
+        return null;
     }
 
     private void resetRecognizerAfterError() {
