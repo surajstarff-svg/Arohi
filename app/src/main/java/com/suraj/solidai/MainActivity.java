@@ -2,6 +2,7 @@ package com.suraj.solidai;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.role.RoleManager;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -49,6 +50,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     private static final int REQ_AUDIO = 41;
     private static final int REQ_NOTIFICATIONS = 42;
+    private static final int REQ_ASSISTANT_ROLE = 43;
     private TextView chat;
     private EditText input;
     private SpeechRecognizer recognizer;
@@ -237,7 +239,7 @@ private Runnable listeningRestart;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "वॉइस मोड चालू करें", "वॉइस मोड बंद करें"};
+        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "वॉइस मोड चालू करें", "वॉइस मोड बंद करें", "JARVIS को Default Assistant बनाएँ"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
@@ -275,8 +277,46 @@ private Runnable listeningRestart;
                         stopVoiceService();
                         status("वॉइस मोड बंद है");
                         reply("वॉइस मोड बंद कर दिया है।");
+                    } else if (which == 7) {
+                        requestAssistantRole();
                     }
                 }).setNegativeButton("बंद करें", null).show();
+    }
+
+    private void requestAssistantRole() {
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            reply("Default Assistant सेट करने के लिए Android 10 या उससे नया संस्करण चाहिए।");
+            return;
+        }
+        RoleManager roleManager = getSystemService(RoleManager.class);
+        if (roleManager == null || !roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+            reply("इस फोन के Android सिस्टम में Default Assistant भूमिका उपलब्ध नहीं है।");
+            return;
+        }
+        if (roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+            reply("JARVIS पहले से इस फोन का Default Assistant है।");
+            return;
+        }
+        try {
+            startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),
+                    REQ_ASSISTANT_ROLE);
+        } catch (Exception e) {
+            reply("Android की Assistant सेटिंग अभी नहीं खुल सकी।");
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_ASSISTANT_ROLE) {
+            RoleManager roleManager = android.os.Build.VERSION.SDK_INT >= 29
+                    ? getSystemService(RoleManager.class) : null;
+            if (resultCode == RESULT_OK && roleManager != null
+                    && roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                reply("JARVIS को Default Assistant चुन लिया गया है। अब फोन के Assistant बटन या सिस्टम जेस्चर से JARVIS खोल सकते हैं।");
+            } else {
+                reply("Default Assistant की अनुमति नहीं दी गई। JARVIS सामान्य ऐप की तरह काम करता रहेगा।");
+            }
+        }
     }
 
     private void showTextCommand() {
