@@ -81,40 +81,39 @@ public final class ContinuousAudioEngine {
                         MODEL_BASE + "tiny-tokens.txt", 100000L);
                 File vadFile = ensureFile(dir, "silero_vad.onnx", VAD_URL, 100000L);
 
-                OfflineWhisperModelConfig whisper = OfflineWhisperModelConfig.builder()
-                        .setEncoder(encoder.getAbsolutePath())
-                        .setDecoder(decoder.getAbsolutePath())
-                        .setLanguage("")
-                        .setTask("transcribe")
-                        .build();
-                OfflineModelConfig model = OfflineModelConfig.builder()
-                        .setWhisper(whisper)
-                        .setTokens(tokens.getAbsolutePath())
-                        .setNumThreads(Math.max(2, Math.min(4,
-                                Runtime.getRuntime().availableProcessors() / 2)))
-                        .setDebug(false)
-                        .build();
-                OfflineRecognizerConfig recognizerConfig = OfflineRecognizerConfig.builder()
-                        .setOfflineModelConfig(model)
-                        .setDecodingMethod("greedy_search")
-                        .build();
-                OfflineRecognizer newRecognizer = new OfflineRecognizer(recognizerConfig);
+                OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
+                whisper.setEncoder(encoder.getAbsolutePath());
+                whisper.setDecoder(decoder.getAbsolutePath());
+                whisper.setLanguage(""); // empty means automatic language detection
+                whisper.setTask("transcribe");
 
-                SileroVadModelConfig silero = SileroVadModelConfig.builder()
-                        .setModel(vadFile.getAbsolutePath())
-                        .setThreshold(0.48f)
-                        .setMinSilenceDuration(0.45f)
-                        .setMinSpeechDuration(0.25f)
-                        .setWindowSize(WINDOW_SIZE)
-                        .build();
-                VadModelConfig vadConfig = VadModelConfig.builder()
-                        .setSileroVadModelConfig(silero)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setNumThreads(1)
-                        .setDebug(false)
-                        .setProvider("cpu")
-                        .build();
-                Vad newVad = new Vad(vadConfig);
+                OfflineModelConfig model = new OfflineModelConfig();
+                model.setWhisper(whisper);
+                model.setTokens(tokens.getAbsolutePath());
+                model.setNumThreads(Math.max(2, Math.min(4,
+                        Runtime.getRuntime().availableProcessors() / 2)));
+                model.setDebug(false);
+                model.setProvider("cpu");
+
+                OfflineRecognizerConfig recognizerConfig = new OfflineRecognizerConfig();
+                recognizerConfig.setModelConfig(model);
+                recognizerConfig.setDecodingMethod("greedy_search");
+                OfflineRecognizer newRecognizer = new OfflineRecognizer(null, recognizerConfig);
+
+                SileroVadModelConfig silero = new SileroVadModelConfig();
+                silero.setModel(vadFile.getAbsolutePath());
+                silero.setThreshold(0.48f);
+                silero.setMinSilenceDuration(0.45f);
+                silero.setMinSpeechDuration(0.25f);
+                silero.setWindowSize(WINDOW_SIZE);
+
+                VadModelConfig vadConfig = new VadModelConfig();
+                vadConfig.setSileroVadModelConfig(silero);
+                vadConfig.setSampleRate(SAMPLE_RATE);
+                vadConfig.setNumThreads(1);
+                vadConfig.setDebug(false);
+                vadConfig.setProvider("cpu");
+                Vad newVad = new Vad(null, vadConfig);
 
                 if (!running.get()) {
                     newVad.release();
