@@ -1,0 +1,4 @@
+<resources>
+ <string name="app_name">JARVIS AI</string>
+ <string name="jarvis_accessibility_description">JARVIS can click one explicitly selected visible control or fill the focused non-password text field after user confirmation. It does not send or submit.</string>
+</resources>
