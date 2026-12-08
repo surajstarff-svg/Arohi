@@ -1408,10 +1408,18 @@ private Runnable listeningRestart;
     }
     private boolean handleAccessibilityCommand(String raw, String normalized) {
         String direction = null;
-        if (normalized.matches(".*(ऊपर|up).*(स्वाइप|स्क्रॉल|scroll|swipe).*")) direction = "up";
-        else if (normalized.matches(".*(नीचे|down).*(स्वाइप|स्क्रॉल|scroll|swipe).*")) direction = "down";
-        else if (normalized.matches(".*(बाएँ|बायें|left).*(स्वाइप|scroll|swipe).*")) direction = "left";
-        else if (normalized.matches(".*(दाएँ|दायें|right).*(स्वाइप|scroll|swipe).*")) direction = "right";
+        boolean scrollCommand = normalized.contains("स्वाइप") || normalized.contains("स्क्रॉल")
+                || normalized.contains("स्क्रोल") || normalized.contains("scroll")
+                || normalized.contains("swipe");
+        if (scrollCommand) {
+            if (normalized.contains("ऊपर") || normalized.contains("up")) direction = "up";
+            else if (normalized.contains("नीचे") || normalized.contains("down")) direction = "down";
+            else if (normalized.contains("बाएँ") || normalized.contains("बायें")
+                    || normalized.contains("बाएं") || normalized.contains("left")) direction = "left";
+            else if (normalized.contains("दाएँ") || normalized.contains("दायें")
+                    || normalized.contains("दाएं") || normalized.contains("right")) direction = "right";
+            else direction = "down";
+        }
         if (direction != null) {
             final String swipeDirection = direction;
             String directionHindi = direction.equals("up") ? "ऊपर" : direction.equals("down") ? "नीचे" : direction.equals("left") ? "बाएँ" : "दाएँ";
