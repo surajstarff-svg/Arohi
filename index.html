@@ -1218,7 +1218,7 @@ function onText(text){
  // Native Android speech has its own wake-word gate in MainActivity.
  if(!nativeSpeech){
   if(!jarvisAwaitingCommand){
-   const wake = clean.match(/^(?:hey\\s+jarvis|jarvis|जार्विस|जर्विस|हे\\s+जार्विस)[\\s,।:!-]*/i);
+   const wake = clean.match(/^(?:hey\s+jarvis|jarvis|जार्विस|जर्विस|हे\s+जार्विस)[\s,।:!-]*/i);
    if(!wake){
     status("“JARVIS” सुन रहा हूँ...");
     return;
