@@ -188,7 +188,7 @@ public class WakeListeningService extends Service {
             @Override public void onError(String message) {
                 latestReply = message;
                 updateNotification(false);
-                if (message.contains("माइक्रोफोन") || message.contains("रिकॉर्डिंग")) {
+                if (!message.startsWith("आवाज़ समझने में समस्या")) {
                     scheduleEngineRetry();
                 }
             }
