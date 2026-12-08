@@ -277,6 +277,8 @@ private Runnable listeningRestart;
                         stopVoiceService();
                         status("वॉइस मोड बंद है");
                         reply("वॉइस मोड बंद कर दिया है।");
+                    } else if (which == 7) {
+                        requestAssistantRole();
                     }
                 }).setNegativeButton("बंद करें", null).show();
     }
