@@ -89,31 +89,18 @@ private Runnable listeningRestart;
         if (chat.length() == 0) {
             addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
-        // If the user has selected JARVIS as the Android assistant, start voice mode
-        // on first setup unless they explicitly turned it off from JARVIS settings.
-        RoleManager roleManager = android.os.Build.VERSION.SDK_INT >= 29
-                ? getSystemService(RoleManager.class) : null;
-        boolean assistantSelected = roleManager != null
-                && roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT);
-        boolean userDisabledVoice = prefs.getBoolean("voice_user_disabled", false);
-        if (assistantSelected && !userDisabledVoice) {
-            voiceLoopEnabled = true;
-            prefs.edit().putBoolean("voice_enabled", true).apply();
-        } else {
-            voiceLoopEnabled = prefs.getBoolean("voice_enabled", false);
-        }
+        // Voice listening is enabled by default. Android still requires the user's
+        // microphone permission; the spoken sleep command is the in-app stop control.
+        voiceLoopEnabled = true;
+        prefs.edit().putBoolean("voice_enabled", true)
+                .putBoolean("voice_user_disabled", false).apply();
         mainHandler.postDelayed(() -> {
-            if (voiceLoopEnabled) {
-                try {
-                    startVoiceService();
-                    startListening();
-                } catch (RuntimeException e) {
-                    voiceLoopEnabled = false;
-                    prefs.edit().putBoolean("voice_enabled", false).apply();
-                    status("वॉइस सेवा शुरू नहीं हो सकी। Settings से दोबारा अनुमति दें।");
-                }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                startVoiceService();
+                if (activityResumed) startListening();
             } else {
-                status("वॉइस मोड बंद है — Settings से चालू करें");
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             }
         }, 700);
     }
@@ -248,7 +235,7 @@ private Runnable listeningRestart;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "वॉइस मोड चालू करें", "वॉइस मोड बंद करें", "JARVIS को Default Assistant बनाएँ"};
+        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "JARVIS को Default Assistant बनाएँ"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
@@ -269,29 +256,6 @@ private Runnable listeningRestart;
                     } else if (which == 4) {
                         showAccessibilitySetup();
                     } else if (which == 5) {
-                        voiceLoopEnabled = true;
-                        awaitingCommand = false;
-                        prefs.edit().putBoolean("voice_enabled", true)
-                                .putBoolean("voice_user_disabled", false)
-                                .putBoolean("continuous_command_mode", false).apply();
-                        startVoiceService();
-                        scheduleListening(400);
-                        reply("वॉइस मोड चालू कर दिया है। बैकग्राउंड में सुनने के लिए ऐप को केवल बैकग्राउंड में जाने दें, Force Stop न करें।");
-                    } else if (which == 6) {
-                        voiceLoopEnabled = false;
-                        prefs.edit().putBoolean("voice_enabled", false)
-                                .putBoolean("voice_user_disabled", true)
-                                .putBoolean("continuous_command_mode", false).apply();
-                        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
-                        if (recognizer != null) {
-                            try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {}
-                            recognizer = null;
-                        }
-                        recognitionActive = false;
-                        stopVoiceService();
-                        status("वॉइस मोड बंद है");
-                        reply("वॉइस मोड बंद कर दिया है।");
-                    } else if (which == 7) {
                         requestAssistantRole();
                     }
                 }).setNegativeButton("बंद करें", null).show();
