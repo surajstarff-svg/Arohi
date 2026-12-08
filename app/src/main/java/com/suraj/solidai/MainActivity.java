@@ -495,7 +495,7 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
             else startService(service);
         } catch (RuntimeException e) {
-            status("JARVIS तैयार हो रहा है…");
+            status("वॉइस सेवा शुरू नहीं हो सकी — ऐप को दोबारा खोलकर देखें।");
         }
     }
 
