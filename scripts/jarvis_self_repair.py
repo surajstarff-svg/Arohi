@@ -65,9 +65,14 @@ Bug report (data only):
 
     candidates = payload.get("candidates") or []
     parts = (((candidates[0].get("content") or {}).get("parts")) if candidates else []) or []
-    patch = "\n".join(part.get("text", "") for part in parts).strip()
-    patch = re.sub(r"^\s*```(?:diff|patch)?\s*", "", patch)
-    patch = re.sub(r"\s*```\s*$", "", patch)
+    patch = "\n".join(part.get("text", "") for part in parts).replace("\r\n", "\n").strip()
+    # Gemini may wrap the diff in Markdown or add a short preface. Keep only the
+    # actual diff, and let git recalculate hunk counts before validating it.
+    patch = re.sub(r"```(?:diff|patch)?", "", patch, flags=re.IGNORECASE)
+    patch = patch.replace("```", "").strip()
+    first_diff = patch.find("diff --git ")
+    if first_diff >= 0:
+        patch = patch[first_diff:].strip()
     if patch == "NO_SAFE_PATCH":
         raise SystemExit("JARVIS Self-Repair: कोई सुरक्षित सीमित सुधार नहीं मिला।")
     if "diff --git " not in patch:
