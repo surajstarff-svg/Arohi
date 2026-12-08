@@ -159,7 +159,6 @@ public class WakeListeningService extends Service {
                 backgroundListening = false;
                 stopAudioEngine();
                 releaseCpuWakeLock();
-                broadcast(ACTION_STATUS, "माइक्रोफोन अनुमति नहीं मिली — Android Settings में जाँचें");
                 updateNotification(false);
                 return START_NOT_STICKY;
             }
@@ -205,27 +204,25 @@ public class WakeListeningService extends Service {
                 if (replySpeaking && readyEngine != null) readyEngine.setSpeaking(true);
                 updateNotification(false);
                 latestReply = "JARVIS तैयार है — “Hey JARVIS” कहें";
-                broadcast(ACTION_STATUS, "माइक्रोफोन चालू है — अब बोलिए: Hey JARVIS");
+                broadcast(ACTION_STATUS, "सुन रहा हूँ — “Hey JARVIS” कहें");
                 updateNotification(false);
             }
             @Override public void onModelDownload(String message) {
-                latestReply = message;
-                broadcast(ACTION_STATUS, message);
+                latestReply = "JARVIS तैयार हो रहा है…";
+                broadcast(ACTION_STATUS, "JARVIS तैयार हो रहा है…");
                 updateNotification(false);
             }
             @Override public void onTranscript(String text) {
                 handleTranscript(text);
             }
             @Override public void onError(String message) {
-                latestReply = message;
-                broadcast(ACTION_STATUS, message);
-                updateNotification(false);
+                latestReply = "JARVIS तैयार हो रहा है…";
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED) {
                     backgroundListening = false;
                     stopAudioEngine();
                     releaseCpuWakeLock();
-                } else if (!message.startsWith("आवाज़ समझने में समस्या")) {
+                } else if (audioEngine == null || !audioEngine.isCapturing()) {
                     scheduleEngineRetry();
                 }
             }
