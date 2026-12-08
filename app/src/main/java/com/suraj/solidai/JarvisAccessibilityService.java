@@ -31,17 +31,10 @@ public class JarvisAccessibilityService extends AccessibilityService {
   for(int i=0;i<n.getChildCount()&&out.size()<=1;i++)collect(n.getChild(i),wanted,out);
  }
  public static boolean scrollOrSwipe(String direction){
-  JarvisAccessibilityService s=instance;
-  if(s==null||direction==null)return false;
-  if("down".equals(direction)||"up".equals(direction)){
-   AccessibilityNodeInfo root=s.getRootInActiveWindow();
-   if(root!=null){
-    int action="down".equals(direction)
-      ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-      : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-    if(scrollNode(root,action))return true;
-   }
-  }
+  // Use one consistent physical gesture for every app. Accessibility ACTION_SCROLL_FORWARD
+  // can target an unintended nested container (for example WhatsApp's status/tab carousel).
+  // A controlled swipe avoids accidentally scrolling a horizontal child when the user
+  // explicitly asked for vertical movement.
   return swipe(direction);
  }
  private static boolean scrollNode(AccessibilityNodeInfo node,int action){
@@ -57,12 +50,14 @@ public class JarvisAccessibilityService extends AccessibilityService {
   if(s==null||direction==null)return false;
   android.util.DisplayMetrics dm=s.getResources().getDisplayMetrics();
   float w=dm.widthPixels,h=dm.heightPixels,cx=w*0.5f,cy=h*0.5f;
+  // "Scroll down" means move to later/lower content: swipe the finger upward.
+  // "Scroll up" means move to earlier/upper content: swipe the finger downward.
   float sx=cx,sy=h*0.78f,ex=cx,ey=h*0.22f;
   switch(direction){
-   case "down": sy=h*0.22f;ey=h*0.78f;break;
+   case "down": break;
+   case "up": sy=h*0.22f;ey=h*0.78f;break;
    case "left": sx=w*0.82f;ex=w*0.18f;sy=cy;ey=cy;break;
    case "right": sx=w*0.18f;ex=w*0.82f;sy=cy;ey=cy;break;
-   case "up": break;
    default:return false;
   }
   Path path=new Path();path.moveTo(sx,sy);path.lineTo(ex,ey);
