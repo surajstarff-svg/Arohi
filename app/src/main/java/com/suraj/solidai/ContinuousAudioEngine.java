@@ -84,7 +84,7 @@ public final class ContinuousAudioEngine {
                 OfflineWhisperModelConfig whisper = OfflineWhisperModelConfig.builder()
                         .setEncoder(encoder.getAbsolutePath())
                         .setDecoder(decoder.getAbsolutePath())
-                        .setLanguage("auto")
+                        .setLanguage("")
                         .setTask("transcribe")
                         .build();
                 OfflineModelConfig model = OfflineModelConfig.builder()
