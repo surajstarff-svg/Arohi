@@ -74,6 +74,7 @@ private boolean waitingForAI = false;
 
 private Runnable timerRunnable;
 private boolean recognitionActive = false;
+private boolean activityResumed = false;
 private boolean isSpeaking = false;
 private Runnable listeningRestart;
 
@@ -363,7 +364,7 @@ private Runnable listeningRestart;
     }
 
     private void scheduleListening(long delayMs) {
-        if (!voiceLoopEnabled || isFinishing() || isSpeaking) return;
+        if (!voiceLoopEnabled || !activityResumed || isFinishing() || isSpeaking) return;
         if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
         listeningRestart = () -> {
             listeningRestart = null;
@@ -415,6 +416,7 @@ private Runnable listeningRestart;
 
     @Override protected void onResume() {
         super.onResume();
+        activityResumed = true;
         if (!voiceLoopEnabled) return;
         setBackgroundWakeListening(false);
         if (getIntent() != null && getIntent().getBooleanExtra("jarvis_wake_detected", false)) {
@@ -427,6 +429,7 @@ private Runnable listeningRestart;
     }
 
     @Override protected void onStop() {
+        activityResumed = false;
         super.onStop();
         if (voiceLoopEnabled && !isFinishing()) {
             if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
@@ -441,7 +444,7 @@ private Runnable listeningRestart;
     }
 
     private void startListening() {
-        if (!voiceLoopEnabled || isFinishing() || isSpeaking || recognitionActive) return;
+        if (!voiceLoopEnabled || !activityResumed || isFinishing() || isSpeaking || recognitionActive) return;
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             status("इस फोन में Speech Recognition उपलब्ध नहीं है");
             return;
@@ -1453,6 +1456,7 @@ private String sendToAI(String question) throws Exception {
     }
 
     @Override protected void onDestroy() {
+        activityResumed = false;
         if (timerRunnable != null) mainHandler.removeCallbacks(timerRunnable);
         if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
         if (recognizer != null) {
