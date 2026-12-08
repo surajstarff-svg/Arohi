@@ -1,0 +1,73 @@
+name: JARVIS supervised self-repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Branch containing the Android source to inspect
+        required: true
+        default: jarvis-phase3-self-repair-background-voice
+        type: string
+      problem:
+        description: Describe the bug and expected behavior
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  repair-test-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout requested source branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
+          fetch-depth: 0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Generate and apply a restricted repair proposal
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          REPAIR_PROBLEM: ${{ inputs.problem }}
+          REPAIR_BRANCH: jarvis-self-repair-${{ github.run_id }}
+        run: python3 scripts/jarvis_self_repair.py
+
+      - name: Run unit tests and compile APK
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Push isolated repair branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPAIR_BRANCH: jarvis-self-repair-${{ github.run_id }}
+        run: |
+          git push origin "$REPAIR_BRANCH"
+          gh pr create --draft --base "${{ inputs.source_branch }}" --head "$REPAIR_BRANCH" \
+            --title "JARVIS supervised repair #${{ github.run_id }}" \
+            --body "AI-generated, scope-limited repair proposal. Unit tests and APK compilation passed. Review the diff and test on a device before merging. No automatic merge or APK installation."
+
+      - name: Upload tested APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-self-repair-tested-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
