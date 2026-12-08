@@ -82,7 +82,10 @@ private Runnable listeningRestart;
         if (chat.length() == 0) {
             addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
-        mainHandler.postDelayed(() -> startListening(), 700);
+        mainHandler.postDelayed(() -> {
+            startVoiceService();
+            startListening();
+        }, 700);
     }
 
     private int dp(int n) {
@@ -327,6 +330,30 @@ private Runnable listeningRestart;
             startListening();
         };
         mainHandler.postDelayed(listeningRestart, delayMs);
+    }
+
+    private void startVoiceService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        Intent service = new Intent(this, WakeListeningService.class);
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+        else startService(service);
+    }
+
+    private void stopVoiceService() {
+        stopService(new Intent(this, WakeListeningService.class));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Returning to JARVIS after an explicit sleep command is the user-controlled wake action.
+        if (voiceLoopEnabled == false) {
+            voiceLoopEnabled = true;
+            awaitingCommand = false;
+            startVoiceService();
+            scheduleListening(500);
+        } else if (recognizer != null && !recognitionActive && !isSpeaking) {
+            scheduleListening(500);
+        }
     }
 
     private void startListening() {
