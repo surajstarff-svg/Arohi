@@ -1,0 +1,288 @@
+package com.suraj.solidai;
+
+import android.content.Context;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.os.Handler;
+import android.os.Looper;
+
+import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OfflineStream;
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig;
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig;
+import com.k2fsa.sherpa.onnx.SpeechSegment;
+import com.k2fsa.sherpa.onnx.Vad;
+import com.k2fsa.sherpa.onnx.VadModelConfig;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * One microphone owner for JARVIS. AudioRecord remains open while the engine is
+ * active; VAD segments speech and multilingual Whisper decodes each segment.
+ * Wake-word detection is performed on decoded segments, so it never opens a
+ * second microphone client.
+ */
+public final class ContinuousAudioEngine {
+    public interface Listener {
+        void onReady();
+        void onModelDownload(String message);
+        void onTranscript(String text);
+        void onError(String message);
+    }
+
+    private static final int SAMPLE_RATE = 16000;
+    private static final int WINDOW_SIZE = 512;
+    private static final String MODEL_BASE =
+            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/";
+    private static final String VAD_URL =
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx";
+
+    private final Context app;
+    private final Listener listener;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService modelExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean speaking = new AtomicBoolean(false);
+    private volatile AudioRecord recorder;
+    private volatile Thread audioThread;
+    private volatile Vad vad;
+    private volatile OfflineRecognizer recognizer;
+    private volatile boolean discardUntilQuiet = false;
+
+    public ContinuousAudioEngine(Context context, Listener listener) {
+        this.app = context.getApplicationContext();
+        this.listener = listener;
+    }
+
+    public void start() {
+        if (!running.compareAndSet(false, true)) return;
+        modelExecutor.execute(() -> {
+            try {
+                File dir = new File(app.getFilesDir(), "jarvis_asr");
+                if (!dir.exists() && !dir.mkdirs()) throw new Exception("मॉडल फ़ोल्डर नहीं बन पाया");
+                File encoder = ensureFile(dir, "tiny-encoder.int8.onnx",
+                        MODEL_BASE + "tiny-encoder.int8.onnx", 1000000L);
+                File decoder = ensureFile(dir, "tiny-decoder.int8.onnx",
+                        MODEL_BASE + "tiny-decoder.int8.onnx", 10000000L);
+                File tokens = ensureFile(dir, "tiny-tokens.txt",
+                        MODEL_BASE + "tiny-tokens.txt", 100000L);
+                File vadFile = ensureFile(dir, "silero_vad.onnx", VAD_URL, 100000L);
+
+                OfflineWhisperModelConfig whisper = OfflineWhisperModelConfig.builder()
+                        .setEncoder(encoder.getAbsolutePath())
+                        .setDecoder(decoder.getAbsolutePath())
+                        .setLanguage("auto")
+                        .setTask("transcribe")
+                        .build();
+                OfflineModelConfig model = OfflineModelConfig.builder()
+                        .setWhisper(whisper)
+                        .setTokens(tokens.getAbsolutePath())
+                        .setNumThreads(Math.max(2, Math.min(4,
+                                Runtime.getRuntime().availableProcessors() / 2)))
+                        .setDebug(false)
+                        .build();
+                OfflineRecognizerConfig recognizerConfig = OfflineRecognizerConfig.builder()
+                        .setOfflineModelConfig(model)
+                        .setDecodingMethod("greedy_search")
+                        .build();
+                OfflineRecognizer newRecognizer = new OfflineRecognizer(recognizerConfig);
+
+                SileroVadModelConfig silero = SileroVadModelConfig.builder()
+                        .setModel(vadFile.getAbsolutePath())
+                        .setThreshold(0.48f)
+                        .setMinSilenceDuration(0.45f)
+                        .setMinSpeechDuration(0.25f)
+                        .setWindowSize(WINDOW_SIZE)
+                        .build();
+                VadModelConfig vadConfig = VadModelConfig.builder()
+                        .setSileroVadModelConfig(silero)
+                        .setSampleRate(SAMPLE_RATE)
+                        .setNumThreads(1)
+                        .setDebug(false)
+                        .setProvider("cpu")
+                        .build();
+                Vad newVad = new Vad(vadConfig);
+
+                if (!running.get()) {
+                    newVad.release();
+                    newRecognizer.release();
+                    return;
+                }
+                recognizer = newRecognizer;
+                vad = newVad;
+                main.post(listener::onReady);
+                startAudioRecord();
+            } catch (Exception e) {
+                running.set(false);
+                main.post(() -> listener.onError("आवाज़ पहचान इंजन शुरू नहीं हुआ: " +
+                        (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())));
+            }
+        });
+    }
+
+    private File ensureFile(File dir, String name, String url, long minimumBytes) throws Exception {
+        File target = new File(dir, name);
+        if (target.exists() && target.length() >= minimumBytes) return target;
+        File temp = new File(dir, name + ".download");
+        if (temp.exists()) temp.delete();
+        main.post(() -> listener.onModelDownload(name + " डाउनलोड हो रहा है…"));
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(20000);
+            connection.setReadTimeout(60000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", "JARVIS-Android/1.0");
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new Exception("मॉडल डाउनलोड HTTP " + code);
+            try (InputStream input = connection.getInputStream();
+                 FileOutputStream output = new FileOutputStream(temp)) {
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (!running.get()) throw new Exception("डाउनलोड रोक दिया गया");
+                    output.write(buffer, 0, count);
+                }
+                output.getFD().sync();
+            }
+            if (temp.length() < minimumBytes) throw new Exception(name + " अधूरा डाउनलोड हुआ");
+            if (target.exists()) target.delete();
+            if (!temp.renameTo(target)) throw new Exception(name + " फ़ाइल सेव नहीं हुई");
+            return target;
+        } finally {
+            if (connection != null) connection.disconnect();
+            if (temp.exists()) temp.delete();
+        }
+    }
+
+    private void startAudioRecord() throws Exception {
+        int min = AudioRecord.getMinBufferSize(SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        if (min <= 0) throw new Exception("इस डिवाइस का रिकॉर्डिंग फ़ॉर्मैट उपलब्ध नहीं है");
+        int bufferBytes = Math.max(min * 2, WINDOW_SIZE * 2 * 8);
+        AudioRecord audio = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, bufferBytes);
+        if (audio.getState() != AudioRecord.STATE_INITIALIZED) {
+            audio.release();
+            throw new Exception("Android ने माइक्रोफोन शुरू नहीं किया");
+        }
+        recorder = audio;
+        audio.startRecording();
+        if (audio.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+            audio.release();
+            recorder = null;
+            throw new Exception("माइक्रोफोन रिकॉर्डिंग शुरू नहीं हुई");
+        }
+        audioThread = new Thread(this::audioLoop, "Jarvis-AudioRecord");
+        audioThread.start();
+    }
+
+    private void audioLoop() {
+        short[] pcm = new short[WINDOW_SIZE];
+        float[] samples = new float[WINDOW_SIZE];
+        while (running.get()) {
+            AudioRecord audio = recorder;
+            if (audio == null) break;
+            int read = audio.read(pcm, 0, pcm.length, AudioRecord.READ_BLOCKING);
+            if (read <= 0) {
+                if (read == AudioRecord.ERROR_DEAD_OBJECT) {
+                    main.post(() -> listener.onError("Android ने माइक्रोफोन सत्र बंद कर दिया"));
+                    break;
+                }
+                continue;
+            }
+            if (speaking.get()) {
+                if (!discardUntilQuiet) {
+                    Vad currentVad = vad;
+                    if (currentVad != null) currentVad.reset();
+                    discardUntilQuiet = true;
+                }
+                continue;
+            }
+            discardUntilQuiet = false;
+            Vad currentVad = vad;
+            if (currentVad == null) continue;
+            for (int i = 0; i < read; i++) samples[i] = pcm[i] / 32768.0f;
+            if (read == WINDOW_SIZE) {
+                currentVad.acceptWaveform(samples);
+                while (!currentVad.empty() && running.get()) {
+                    SpeechSegment segment = currentVad.front();
+                    float[] speech = segment.getSamples();
+                    currentVad.pop();
+                    if (speech != null && speech.length >= SAMPLE_RATE / 4) decodeSpeech(speech);
+                }
+            } else {
+                float[] partial = new float[read];
+                for (int i = 0; i < read; i++) partial[i] = samples[i];
+                currentVad.acceptWaveform(partial);
+            }
+        }
+    }
+
+    private void decodeSpeech(float[] speech) {
+        OfflineRecognizer current = recognizer;
+        if (!running.get() || current == null || speaking.get()) return;
+        OfflineStream stream = null;
+        try {
+            stream = current.createStream();
+            stream.acceptWaveform(speech, SAMPLE_RATE);
+            current.decode(stream);
+            String text = current.getResult(stream).getText();
+            if (text != null && !text.trim().isEmpty() && !speaking.get()) {
+                String finalText = text.trim();
+                main.post(() -> {
+                    if (running.get() && !speaking.get()) listener.onTranscript(finalText);
+                });
+            }
+        } catch (Exception e) {
+            main.post(() -> listener.onError("आवाज़ समझने में समस्या: " + e.getMessage()));
+        } finally {
+            if (stream != null) stream.release();
+        }
+    }
+
+    /** Keep AudioRecord open but ignore the assistant's own speaker output. */
+    public void setSpeaking(boolean value) {
+        speaking.set(value);
+    }
+
+    public boolean isRunning() {
+        return running.get() && recorder != null
+                && recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING;
+    }
+
+    public void stop() {
+        if (!running.getAndSet(false)) return;
+        AudioRecord audio = recorder;
+        recorder = null;
+        if (audio != null) {
+            try { audio.stop(); } catch (Exception ignored) {}
+            try { audio.release(); } catch (Exception ignored) {}
+        }
+        Vad currentVad = vad;
+        vad = null;
+        if (currentVad != null) currentVad.release();
+        OfflineRecognizer currentRecognizer = recognizer;
+        recognizer = null;
+        if (currentRecognizer != null) currentRecognizer.release();
+        Thread thread = audioThread;
+        audioThread = null;
+        if (thread != null) thread.interrupt();
+    }
+
+    public void shutdown() {
+        stop();
+        modelExecutor.shutdownNow();
+    }
+}
