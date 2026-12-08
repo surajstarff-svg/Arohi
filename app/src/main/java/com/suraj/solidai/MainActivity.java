@@ -944,6 +944,7 @@ private String sendToAI(String question) throws Exception {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQ_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            startVoiceService();
             startListening();
         } else if (requestCode == REQ_AUDIO) {
             Toast.makeText(this, "आवाज़ के लिए माइक्रोफोन अनुमति जरूरी है।", Toast.LENGTH_LONG).show();
@@ -959,6 +960,7 @@ private String sendToAI(String question) throws Exception {
         }
         if (tts != null) tts.shutdown();
         networkExecutor.shutdownNow();
+        stopVoiceService();
         super.onDestroy();
     }
 }
