@@ -235,7 +235,7 @@ private Runnable listeningRestart;
                         if (tts != null) tts.setLanguage(next.equals("hi-IN")
                                 ? new Locale("hi", "IN") : new Locale("en", "IN"));
                         reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
-
+                    }
                 }).setNegativeButton("बंद करें", null).show();
     }
 
