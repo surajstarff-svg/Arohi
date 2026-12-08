@@ -164,12 +164,8 @@ public class WakeListeningService extends Service {
                         // Execute simple screen-scroll gestures directly through the enabled
                         // Accessibility service. Do not open MainActivity for these commands:
                         // doing so would cover WhatsApp and make its screen unavailable to swipe.
-                        String gesture = null;
-                        if (spoken.matches("(?s).*(ऊपर|up).*(स्वाइप|स्क्रॉल|swipe|scroll).*")) gesture = "up";
-                        else if (spoken.matches("(?s).*(नीचे|down).*(स्वाइप|स्क्रॉल|swipe|scroll).*")) gesture = "down";
-                        else if (spoken.matches("(?s).*(बाएँ|बायें|left).*(स्वाइप|swipe|scroll).*")) gesture = "left";
-                        else if (spoken.matches("(?s).*(दाएँ|दायें|right).*(स्वाइप|swipe|scroll).*")) gesture = "right";
-                        if (backgroundListening && continuousCommands && gesture != null) {
+                        String gesture = detectSwipeDirection(spoken);
+                        if (backgroundListening && gesture != null && (continuousCommands || wake)) {
                             boolean performed = JarvisAccessibilityService.swipe(gesture);
                             wakeNotificationShown = false;
                             updateNotification(false);
@@ -207,6 +203,21 @@ public class WakeListeningService extends Service {
             recognitionRunning = false;
             scheduleRecognition(1500);
         }
+    }
+
+    // Match direction and swipe words in either order, including common Hindi speech variants.
+    private String detectSwipeDirection(String spoken) {
+        if (spoken == null || spoken.isEmpty()) return null;
+        boolean swipe = spoken.contains("स्वाइप") || spoken.contains("स्क्रॉल") ||
+                spoken.contains("scroll") || spoken.contains("swipe");
+        if (!swipe) return null;
+        if (spoken.contains("ऊपर") || spoken.contains("up")) return "up";
+        if (spoken.contains("नीचे") || spoken.contains("down")) return "down";
+        if (spoken.contains("बाएँ") || spoken.contains("बायें") ||
+                spoken.contains("बाएं") || spoken.contains("left")) return "left";
+        if (spoken.contains("दाएँ") || spoken.contains("दायें") ||
+                spoken.contains("दाएं") || spoken.contains("right")) return "right";
+        return null;
     }
 
     private void stopBackgroundRecognition() {
