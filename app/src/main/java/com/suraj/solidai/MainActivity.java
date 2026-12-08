@@ -567,7 +567,8 @@ private Runnable timerRunnable;
     }
 
     private void handleCommand(String raw) {
-        showCommandEffect(raw);\n        String q = raw.toLowerCase(Locale.ROOT).trim();
+        showCommandEffect(raw);
+        String q = raw.toLowerCase(Locale.ROOT).trim();
         addLine("आप", raw);
 
         if (q.contains("मेरा नाम") && !q.contains("क्या") && (q.contains("याद रखना") || q.contains("याद रखो"))) {
@@ -627,7 +628,9 @@ private Runnable timerRunnable;
             reply(calculation);
             return;
         }
-        if (handleSocialCommand(raw, q)) return;\n\n        if (q.contains("यूट्यूब")) {
+        if (handleSocialCommand(raw, q)) return;
+
+        if (q.contains("यूट्यूब")) {
             String term = raw.replaceFirst("यूट्यूब", "")
                     .replaceFirst("(?i)^\\s*पर\\s*", "")
                     .replaceFirst("(?i)\\s*(पर)?\\s*(सर्च|खोजो|ढूँढो|ढूंढो)\\s*", " ")
