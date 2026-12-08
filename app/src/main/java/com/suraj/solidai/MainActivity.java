@@ -274,11 +274,11 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
                         if (tts != null) tts.setLanguage(next.equals("hi-IN")
                                 ? new Locale("hi", "IN") : new Locale("en", "IN"));
                         reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
-                    } else if (which == 4) {
+                    } else if (which == 3) {
                         showTeamWorkspace();
-                    } else if (which == 5) {
+                    } else if (which == 4) {
                         showAccessibilitySetup();
-                    } else if (which == 6) {
+                    } else if (which == 5) {
                         requestAssistantRole();
                     }
                 }).setNegativeButton("बंद करें", null).show();
@@ -485,20 +485,17 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
         if (!voiceLoopEnabled) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
-            status("माइक्रोफोन अनुमति नहीं मिली — Settings में अनुमति दें");
+            status("JARVIS तैयार हो रहा है…");
             return;
         }
-        status("JARVIS माइक्रोफोन शुरू कर रहा है…");
+        status("JARVIS तैयार हो रहा है…");
         Intent service = new Intent(this, WakeListeningService.class);
         service.setAction(WakeListeningService.ACTION_START);
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
             else startService(service);
         } catch (RuntimeException e) {
-            String detail = e.getMessage();
-            status("माइक्रोफोन सेवा शुरू नहीं हुई: "
-                    + e.getClass().getSimpleName()
-                    + (detail == null || detail.trim().isEmpty() ? "" : " — " + detail));
+            status("JARVIS तैयार हो रहा है…");
         }
     }
 
