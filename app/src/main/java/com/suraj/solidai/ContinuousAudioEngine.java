@@ -194,17 +194,25 @@ public final class ContinuousAudioEngine {
     private void audioLoop() {
         short[] pcm = new short[WINDOW_SIZE];
         float[] samples = new float[WINDOW_SIZE];
+        int filled = 0;
         while (running.get()) {
             AudioRecord audio = recorder;
             if (audio == null) break;
-            int read = audio.read(pcm, 0, pcm.length, AudioRecord.READ_BLOCKING);
-            if (read <= 0) {
-                if (read == AudioRecord.ERROR_DEAD_OBJECT) {
+            int read = audio.read(pcm, filled, WINDOW_SIZE - filled, AudioRecord.READ_BLOCKING);
+            if (read < 0) {
+                if (read == AudioRecord.ERROR_DEAD_OBJECT
+                        || read == AudioRecord.ERROR_INVALID_OPERATION
+                        || read == AudioRecord.ERROR_BAD_VALUE) {
                     main.post(() -> listener.onError("Android ने माइक्रोफोन सत्र बंद कर दिया"));
                     break;
                 }
                 continue;
             }
+            if (read == 0) continue;
+            filled += read;
+            if (filled < WINDOW_SIZE) continue;
+            filled = 0;
+
             if (speaking.get()) {
                 if (!discardUntilQuiet) {
                     Vad currentVad = vad;
@@ -216,22 +224,16 @@ public final class ContinuousAudioEngine {
             discardUntilQuiet = false;
             Vad currentVad = vad;
             if (currentVad == null) continue;
-            for (int i = 0; i < read; i++) samples[i] = pcm[i] / 32768.0f;
-            if (read == WINDOW_SIZE) {
-                currentVad.acceptWaveform(samples);
-                while (!currentVad.empty() && running.get()) {
-                    SpeechSegment segment = currentVad.front();
-                    float[] speech = segment.getSamples();
-                    currentVad.pop();
-                    if (speech != null && speech.length >= SAMPLE_RATE / 4
-                            && decoding.compareAndSet(false, true)) {
-                        decodeExecutor.execute(() -> decodeSpeech(speech));
-                    }
+            for (int i = 0; i < WINDOW_SIZE; i++) samples[i] = pcm[i] / 32768.0f;
+            currentVad.acceptWaveform(samples);
+            while (!currentVad.empty() && running.get()) {
+                SpeechSegment segment = currentVad.front();
+                float[] speech = segment.getSamples();
+                currentVad.pop();
+                if (speech != null && speech.length >= SAMPLE_RATE / 4
+                        && decoding.compareAndSet(false, true)) {
+                    decodeExecutor.execute(() -> decodeSpeech(speech));
                 }
-            } else {
-                float[] partial = new float[read];
-                for (int i = 0; i < read; i++) partial[i] = samples[i];
-                currentVad.acceptWaveform(partial);
             }
         }
     }
