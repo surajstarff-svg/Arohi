@@ -87,6 +87,8 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
             addLine("आप", text);
         } else if (WakeListeningService.ACTION_REPLY.equals(intent.getAction())) {
             addLine("JARVIS", text);
+        } else if (WakeListeningService.ACTION_STATUS.equals(intent.getAction())) {
+            status(text);
         }
     }
 };
@@ -101,6 +103,7 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
         IntentFilter voiceFilter = new IntentFilter();
         voiceFilter.addAction(WakeListeningService.ACTION_TRANSCRIPT);
         voiceFilter.addAction(WakeListeningService.ACTION_REPLY);
+        voiceFilter.addAction(WakeListeningService.ACTION_STATUS);
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(voiceUiReceiver, voiceFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -224,7 +227,8 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
         LinearLayout.LayoutParams orbParams = new LinearLayout.LayoutParams(dp(270), dp(270));
         orbParams.gravity = Gravity.CENTER;
         rootLayout.addView(orb, orbParams);
-        orb.setOnClickListener(v -> showTextCommand());
+        // The orb is a visual listening indicator, not a text-entry shortcut.
+        orb.setClickable(false);
 
         TextView name = label("JARVIS", 27, Color.WHITE);
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -254,7 +258,7 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
     }
 
     private void showSettings() {
-        String[] options = {"सभी जरूरी अनुमतियाँ", "मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "JARVIS को Default Assistant बनाएँ"};
+        String[] options = {"सभी जरूरी अनुमतियाँ", "मेमोरी अनुमति", "वॉइस भाषा बदलें (हिंदी / English)", "AI टीम जोड़ें / काम चलाएँ", "फोन पर क्लिक / टाइप अनुमति", "JARVIS को Default Assistant बनाएँ"};
         new AlertDialog.Builder(this)
                 .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
@@ -264,8 +268,6 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
                         Button temp = new Button(this);
                         toggleMemory(temp);
                     } else if (which == 2) {
-                        showTextCommand();
-                    } else if (which == 3) {
                         String current = prefs.getString("voice_language", "hi-IN");
                         String next = current.equals("hi-IN") ? "en-IN" : "hi-IN";
                         prefs.edit().putString("voice_language", next).apply();
@@ -480,17 +482,23 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
     private void scheduleListening(long delayMs) { }
 
     private void startVoiceService() {
-        if (!voiceLoopEnabled || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        if (!voiceLoopEnabled) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            status("माइक्रोफोन अनुमति नहीं मिली — Settings में अनुमति दें");
+            return;
+        }
+        status("JARVIS माइक्रोफोन शुरू कर रहा है…");
         Intent service = new Intent(this, WakeListeningService.class);
         service.setAction(WakeListeningService.ACTION_START);
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
             else startService(service);
-        } catch (SecurityException | IllegalStateException e) {
-            // Keep JARVIS usable even when Android blocks microphone foreground service startup.
-            voiceLoopEnabled = false;
-            if (prefs != null) prefs.edit().putBoolean("voice_enabled", false).apply();
-            status("Android ने वॉइस सेवा रोक दी। ऐप खुला रहेगा; Settings से वॉइस फिर चालू करें।");
+        } catch (RuntimeException e) {
+            String detail = e.getMessage();
+            status("माइक्रोफोन सेवा शुरू नहीं हुई: "
+                    + e.getClass().getSimpleName()
+                    + (detail == null || detail.trim().isEmpty() ? "" : " — " + detail));
         }
     }
 
