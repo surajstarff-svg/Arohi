@@ -485,9 +485,12 @@ private Runnable listeningRestart;
                                 scheduleListening(500);
                             }
                         } else {
-                            awaitingCommand = false;
+                            // Stay in the active conversation session after each command.
+                            // The user only needs to say "JARVIS" once; sleep/stop commands
+                            // explicitly end the session in handleCommand().
+                            awaitingCommand = true;
                             if (!spoken.isEmpty()) handleCommand(spoken);
-                            scheduleListening(700);
+                            scheduleListening(900);
                         }
                     }
                     @Override public void onPartialResults(Bundle b) {}
