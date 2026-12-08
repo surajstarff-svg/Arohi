@@ -464,8 +464,100 @@ private Runnable timerRunnable;
         return "जवाब है " + new java.text.DecimalFormat("0.##########").format(answer);
     }
 
+
+    private void showCommandEffect(String command) {
+        if (statusText == null) return;
+        statusText.setText("✦ " + command + " ✦");
+        statusText.setScaleX(0.92f);
+        statusText.setScaleY(0.92f);
+        statusText.setAlpha(0.55f);
+        statusText.animate().alpha(1f).scaleX(1.04f).scaleY(1.04f)
+                .setDuration(260).withEndAction(() ->
+                    statusText.animate().scaleX(1f).scaleY(1f).setDuration(180).start()
+                ).start();
+    }
+
+    private void openApp(String packageName, String appName, String fallbackUrl) {
+        new AlertDialog.Builder(this)
+                .setTitle("JARVIS — " + appName)
+                .setMessage(appName + " खोलने की अनुमति दें?")
+                .setPositiveButton("हाँ, खोलो", (d, w) -> {
+                    try {
+                        Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(launch);
+                        } else {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
+                        }
+                    } catch (Exception e) {
+                        Toast.makeText(this, appName + " नहीं खुल सका।", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("रद्द करें", null)
+                .show();
+    }
+
+    private boolean handleSocialCommand(String raw, String q) {
+        if ((q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप"))
+                && (q.contains("लिखो") || q.contains("लिखकर") || q.contains("भेजो")
+                    || q.contains("message") || q.contains("send"))) {
+            String message = raw.replaceFirst("(?i).*?(लिखकर|लिखो|message|send|भेजो)\\s*", "").trim();
+            if (message.isEmpty()) {
+                reply("कृपया बताइए WhatsApp पर क्या लिखना है।");
+                return true;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("WhatsApp संदेश तैयार है")
+                    .setMessage("यह संदेश साझा करने के लिए तैयार है:\\n\\n" + message
+                            + "\\n\\nआगे WhatsApp में संपर्क चुनकर भेजने से पहले संदेश जाँच लें।")
+                    .setPositiveButton("WhatsApp खोलें", (d, w) -> {
+                        try {
+                            Intent share = new Intent(Intent.ACTION_SEND);
+                            share.setType("text/plain");
+                            share.putExtra(Intent.EXTRA_TEXT, message);
+                            share.setPackage("com.whatsapp");
+                            startActivity(share);
+                        } catch (Exception e) {
+                            Intent share = new Intent(Intent.ACTION_SEND);
+                            share.setType("text/plain");
+                            share.putExtra(Intent.EXTRA_TEXT, message);
+                            startActivity(Intent.createChooser(share, "संदेश साझा करें"));
+                        }
+                    })
+                    .setNegativeButton("रद्द करें", null)
+                    .show();
+            return true;
+        }
+
+        if (q.contains("instagram") || q.contains("इंस्टाग्राम")) {
+            openApp("com.instagram.android", "Instagram", "https://www.instagram.com/");
+            return true;
+        }
+        if (q.contains("facebook") || q.contains("फेसबुक")) {
+            openApp("com.facebook.katana", "Facebook", "https://www.facebook.com/");
+            return true;
+        }
+        if (q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप")) {
+            openApp("com.whatsapp", "WhatsApp", "https://www.whatsapp.com/");
+            return true;
+        }
+        if (q.contains("youtube") || q.contains("यूट्यूब")) {
+            String term = raw.replaceFirst("(?i)youtube|यूट्यूब", "")
+                    .replaceFirst("(?i)^\\s*पर\\s*", "")
+                    .replaceFirst("(?i)\\s*(पर)?\\s*(search|सर्च|खोजो|ढूँढो|ढूंढो)\\s*", " ")
+                    .trim();
+            String url = term.isEmpty() ? "https://www.youtube.com/"
+                    : "https://www.youtube.com/results?search_query=" + Uri.encode(term);
+            openWeb(url);
+            reply(term.isEmpty() ? "YouTube खोल रहा हूँ।" : term + " के लिए YouTube खोज खोल रहा हूँ।");
+            return true;
+        }
+        return false;
+    }
+
     private void handleCommand(String raw) {
-        String q = raw.toLowerCase(Locale.ROOT).trim();
+        showCommandEffect(raw);\n        String q = raw.toLowerCase(Locale.ROOT).trim();
         addLine("आप", raw);
 
         if (q.contains("मेरा नाम") && !q.contains("क्या") && (q.contains("याद रखना") || q.contains("याद रखो"))) {
@@ -525,7 +617,7 @@ private Runnable timerRunnable;
             reply(calculation);
             return;
         }
-        if (q.contains("यूट्यूब")) {
+        if (handleSocialCommand(raw, q)) return;\n\n        if (q.contains("यूट्यूब")) {
             String term = raw.replaceFirst("यूट्यूब", "")
                     .replaceFirst("(?i)^\\s*पर\\s*", "")
                     .replaceFirst("(?i)\\s*(पर)?\\s*(सर्च|खोजो|ढूँढो|ढूंढो)\\s*", " ")
