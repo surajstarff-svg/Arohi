@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1020">
-<title>Arohi AI — आपकी हिंदी AI मैनेजर</title>
+<title>JARVIS AI — आपकी हिंदी AI मैनेजर</title>
 
 <style>
 :root{color-scheme:dark;--bg:#070b18;--panel:rgba(17,25,49,.78);--panel2:rgba(25,37,72,.82);--line:rgba(126,157,255,.24);--text:#f4f7ff;--muted:#aab8d8;--accent:#7c9cff;--accent2:#b18cff;--input:#0c142a;--shadow:0 24px 80px #0008}
@@ -124,7 +124,7 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
  <div class="dash-tile"><span class="dash-icon">✧</span><span><strong>मेमोरी</strong><small>ज्ञान और निर्देश</small></span></div>
 </section>
 
-<div id="status">नमस्ते! अरोही शुरू करने के लिए बटन दबाएँ।</div>
+<div id="status">नमस्ते! JARVIS शुरू करने के लिए बटन दबाएँ।</div>
 
 <div class="buttons">
  <button id="btn">▶ AI शुरू करो</button>
@@ -145,7 +145,7 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
 
 
 <div id="set">
- <h3>⚙ Arohi AI Settings</h3>
+ <h3>⚙ JARVIS AI Settings</h3>
 
  <h4>व्यक्तिगत सेटअप (केवल इस ब्राउज़र में)</h4>
  <small>हर उपयोगकर्ता का नाम और सामान्य सेटिंग उसी के अपने ब्राउज़र में अलग सेव होती है।</small>
@@ -308,7 +308,7 @@ function display(message){
  const clean = String(message).replace(/\*/g,"").replace(/`/g,"").replace(/^#{1,6}\s*/gm,"").trim();
  $("heard").textContent = clean;
  if(clean.startsWith("आपने कहा: ")) appendHistory("user",clean.slice("आपने कहा: ".length));
- else if(clean.startsWith("अरोही: ")) appendHistory("model",clean.slice("अरोही: ".length));
+ else if(clean.startsWith("JARVIS: ")) appendHistory("model",clean.slice("JARVIS: ".length));
 }
 
 const themeButton = $("theme");
@@ -424,6 +424,7 @@ let listening = false;
 let speaking = false;
 let busy = false;
 let recognition = null;
+let jarvisAwaitingCommand = false;
 let pendingQuestion = null;
 let history = [];
 let transcript = [];
@@ -442,7 +443,7 @@ function renderHistory(){
  transcript.forEach(item=>{
   const line = document.createElement("div");
   line.className = "history-line " + (item.role === "user" ? "history-user" : "history-ai");
-  line.textContent = (item.role === "user" ? "आप: " : "अरोही: ") + item.text;
+  line.textContent = (item.role === "user" ? "आप: " : "JARVIS: ") + item.text;
   panel.appendChild(line);
  });
  panel.scrollTop = panel.scrollHeight;
@@ -700,7 +701,7 @@ async function greeting(){
  const name = settings.name || "जी";
  await speak(
   "नमस्ते " + name +
-  "! मैं अरोही हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
+  "! मैं JARVIS हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
  );
 }
 
@@ -825,7 +826,7 @@ function timerAnswer(text){
 
   const message = "आपका टाइमर पूरा हो गया है।";
 
-  display("अरोही: " + message);
+  display("JARVIS: " + message);
   status(message);
 
   // सही सुधार: टाइमर पूरा होने पर सीधे बोलना है।
@@ -836,7 +837,7 @@ function timerAnswer(text){
 
   try{
    if("Notification" in window && Notification.permission === "granted"){
-    new Notification("Arohi AI",{body:message});
+    new Notification("JARVIS AI",{body:message});
    }
   }catch(e){}
 
@@ -895,7 +896,7 @@ function actionAnswer(text){
  const n = String(text || "").toLowerCase().trim();
 
  // YouTube चैनल खोजें
- status("अरोही तैयार है।");
+ status("JARVIS तैयार है।");
 
  // YouTube पर वीडियो खोजें
  if(/(यूट्यूब|youtube|वीडियो|video|चलाओ|दिखाओ|खोलो|खोजो|सर्च)/i.test(n)){
@@ -943,7 +944,7 @@ function smallTalk(text){
  const n = text.toLowerCase().trim();
 
  if(/(तुम्हारा नाम|आपका नाम|तुम कौन|आप कौन|who are you)/i.test(n)){
-  return "मेरा नाम अरोही है। मैं आपकी स्मार्ट हिंदी वॉइस असिस्टेंट हूँ।";
+  return "मेरा नाम JARVIS है। मैं आपकी स्मार्ट हिंदी वॉइस असिस्टेंट हूँ।";
  }
 
  if(/(कैसी हो|कैसे हो|कैसी हैं|how are you)/i.test(n)){
@@ -998,11 +999,11 @@ async function runManagerForChat(goal) {
  });
  const plan = await planResponse.json();
  if(!planResponse.ok || !plan.ok) {
-  throw new Error(plan.error || "आरोही टीम का प्लान नहीं बना पाई।");
+  throw new Error(plan.error || "JARVIS टीम का प्लान नहीं बना पाई।");
  }
  const batchId = String(plan.batch_id || "");
  if(!/^mgr_[a-f0-9]{24}$/.test(batchId)) {
-  throw new Error("आरोही टीम का मान्य प्लान ID नहीं मिला।");
+  throw new Error("JARVIS टीम का मान्य प्लान ID नहीं मिला।");
  }
 
  const taskLines = (Array.isArray(plan.tasks) ? plan.tasks : [])
@@ -1023,7 +1024,7 @@ async function runManagerForChat(goal) {
   "",
   "टीम के पूरे हुए टास्क: " + results.length,
   "",
-  "आरोही की समीक्षा:",
+  "JARVIS की समीक्षा:",
   String(completed.review || "समीक्षा उपलब्ध नहीं है।")
  ].join("\n");
 }
@@ -1115,7 +1116,7 @@ async function handleCommand(question){
  if(!q)return;
  const commandVersion = speechVersion;
 
- if(/^(बंद करो|रुक जाओ|स्टॉप|stop|अरोही बंद हो जाओ)$/i.test(q)){
+ if(/^(बंद करो|रुक जाओ|स्टॉप|stop|JARVIS बंद हो जाओ)$/i.test(q)){
   stopVision();
   stopApp();
   return;
@@ -1168,7 +1169,7 @@ async function handleCommand(question){
 
  busy = true;
  stopListening();
- status("🧠 अरोही सोच रही है...");
+ status("🧠 JARVIS सोच रही है...");
 
  let answer = null;
 
@@ -1189,7 +1190,7 @@ if(commandVersion !== speechVersion || !started){
  return;
  }
 if(!answer) answer = errorAnswer();
- display("अरोही: " + answer);
+ display("JARVIS: " + answer);
  status("जवाब तैयार है।");
 
  busy = false;
@@ -1232,7 +1233,7 @@ async function start(){
 
  started = true;
  $("btn").disabled = true;
- status("अरोही शुरू हो रही है...");
+ status("JARVIS शुरू हो रही है...");
 
  try{
   if(!nativeSpeech){
@@ -1253,7 +1254,7 @@ async function start(){
 
  $("btn").disabled = false;
 
- status("अरोही तैयार है।");
+ status("JARVIS तैयार है।");
 
  await greeting();
 
@@ -1289,7 +1290,7 @@ function stopApp(){
  speaking = false;
  $("btn").disabled = false;
 
- status("अरोही बंद है।");
+ status("JARVIS बंद है।");
  display("दोबारा शुरू करने के लिए AI शुरू करो दबाएँ।");
 }
 
@@ -1374,7 +1375,7 @@ async function startVision(kind){
   if(!answer) throw new Error("AI Vision का जवाब खाली मिला।");
   stopVision();
   visionStatus.textContent="एक फ्रेम का विश्लेषण पूरा हुआ। कैमरा/स्क्रीन बंद है; तस्वीर सेव नहीं की गई।";
-  display("अरोही: "+answer);
+  display("JARVIS: "+answer);
   await speak(answer);
  }catch(error){
   stopVision();
@@ -1391,7 +1392,7 @@ window.addEventListener("pagehide",stopVision);
 // 17. INITIAL STATUS
 // =====================================
 
-status("नमस्ते! अरोही शुरू करने के लिए बटन दबाएँ।");
+status("नमस्ते! JARVIS शुरू करने के लिए बटन दबाएँ।");
 
 </script>
 
