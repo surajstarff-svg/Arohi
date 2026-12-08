@@ -26,6 +26,8 @@ import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.List;
+import android.content.pm.ResolveInfo;
 import java.util.Date;
 import java.util.Calendar;
 import java.util.Locale;
@@ -46,6 +48,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     private static final int REQ_AUDIO = 41;
+    private static final int REQ_NOTIFICATIONS = 42;
     private TextView chat;
     private EditText input;
     private SpeechRecognizer recognizer;
@@ -69,6 +72,9 @@ private JSONArray aiHistory = new JSONArray();
 private boolean waitingForAI = false;
 
 private Runnable timerRunnable;
+private boolean recognitionActive = false;
+private boolean isSpeaking = false;
+private Runnable listeningRestart;
 
 
     @Override public void onCreate(Bundle state) {
@@ -77,8 +83,12 @@ private Runnable timerRunnable;
         tts = new TextToSpeech(this, this);
         buildScreen();
         if (chat.length() == 0) {
-            addLine("Arohi AI", "नमस्ते सर! मैं आपकी AI मैनेजर हूँ। नीचे माइक दबाकर हिंदी में बात करें।");
+            addLine("JARVIS", "नमस्ते सर! मैं JARVIS हूँ। “JARVIS” कहकर मुझे बुलाइए।");
         }
+        mainHandler.postDelayed(() -> {
+            startVoiceService();
+            startListening();
+        }, 700);
     }
 
     private int dp(int n) {
@@ -153,7 +163,7 @@ private Runnable timerRunnable;
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label("AROHI AI", 23, Color.rgb(160, 220, 255));
+        TextView title = label("JARVIS AI", 23, Color.rgb(160, 220, 255));
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setLetterSpacing(0.12f);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -183,12 +193,12 @@ private Runnable timerRunnable;
         rootLayout.addView(orb, orbParams);
         orb.setOnClickListener(v -> showTextCommand());
 
-        TextView name = label("आरोही", 27, Color.WHITE);
+        TextView name = label("JARVIS", 27, Color.WHITE);
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         name.setGravity(Gravity.CENTER);
         rootLayout.addView(name, new LinearLayout.LayoutParams(-1, dp(48)));
 
-        statusText = label("“हे आरोही” बोलकर बुलाइए", 15, Color.rgb(90, 220, 255));
+        statusText = label("“हे JARVIS” बोलकर बुलाइए", 15, Color.rgb(90, 220, 255));
         statusText.setGravity(Gravity.CENTER);
         rootLayout.addView(statusText, new LinearLayout.LayoutParams(-1, dp(38)));
 
@@ -211,9 +221,9 @@ private Runnable timerRunnable;
     }
 
     private void showSettings() {
-        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस सुनना रोकें", "वॉइस सुनना फिर चालू करें"};
+        String[] options = {"मेमोरी अनुमति", "टेक्स्ट कमांड", "वॉइस भाषा बदलें (हिंदी / English)"};
         new AlertDialog.Builder(this)
-                .setTitle("Arohi AI — Settings")
+                .setTitle("JARVIS — Settings")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
                         Button temp = new Button(this);
@@ -221,13 +231,12 @@ private Runnable timerRunnable;
                     } else if (which == 1) {
                         showTextCommand();
                     } else if (which == 2) {
-                        voiceLoopEnabled = false;
-                        if (recognizer != null) recognizer.cancel();
-                        status("वॉइस सुनना बंद है");
-                    } else if (which == 3) {
-                        voiceLoopEnabled = true;
-                        awaitingCommand = false;
-                        startListening();
+                        String current = prefs.getString("voice_language", "hi-IN");
+                        String next = current.equals("hi-IN") ? "en-IN" : "hi-IN";
+                        prefs.edit().putString("voice_language", next).apply();
+                        if (tts != null) tts.setLanguage(next.equals("hi-IN")
+                                ? new Locale("hi", "IN") : new Locale("en", "IN"));
+                        reply(next.equals("hi-IN") ? "वॉइस भाषा हिंदी कर दी है।" : "Voice language is now English.");
                     }
                 }).setNegativeButton("बंद करें", null).show();
     }
@@ -235,9 +244,9 @@ private Runnable timerRunnable;
     private void showTextCommand() {
         EditText entry = new EditText(this);
         entry.setSingleLine(false);
-        entry.setHint("आरोही को अपना कमांड लिखें");
+        entry.setHint("JARVIS को अपना कमांड लिखें");
         new AlertDialog.Builder(this)
-                .setTitle("Arohi AI — Chat")
+                .setTitle("JARVIS — Chat")
                 .setView(entry)
                 .setPositiveButton("भेजें", (d, w) -> {
                     String q = entry.getText().toString().trim();
@@ -281,7 +290,9 @@ private Runnable timerRunnable;
 
     @Override public void onInit(int status) {
         if (status == TextToSpeech.SUCCESS) {
-            int result = tts.setLanguage(new Locale("hi", "IN"));
+            String voiceLanguage = prefs == null ? "hi-IN" : prefs.getString("voice_language", "hi-IN");
+            int result = tts.setLanguage(voiceLanguage.equals("hi-IN")
+                    ? new Locale("hi", "IN") : new Locale("en", "IN"));
             ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
                        result != TextToSpeech.LANG_NOT_SUPPORTED;
         }
@@ -294,16 +305,19 @@ private Runnable timerRunnable;
     private void speak(String text) {
         if (ttsReady) {
             String id = "arohi_" + (++utteranceCounter);
+            isSpeaking = true;
             tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
                 @Override public void onStart(String utteranceId) {}
                 @Override public void onDone(String utteranceId) {
-                    mainHandler.postDelayed(() -> {
-                        if (voiceLoopEnabled && !isFinishing()) startListening();
-                    }, 450);
+                    mainHandler.post(() -> {
+                        isSpeaking = false;
+                        scheduleListening(650);
+                    });
                 }
                 @Override public void onError(String utteranceId) {
                     mainHandler.post(() -> {
-                        if (voiceLoopEnabled && !isFinishing()) startListening();
+                        isSpeaking = false;
+                        scheduleListening(650);
                     });
                 }
             });
@@ -311,8 +325,42 @@ private Runnable timerRunnable;
         }
     }
 
+    private void scheduleListening(long delayMs) {
+        if (!voiceLoopEnabled || isFinishing() || isSpeaking) return;
+        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+        listeningRestart = () -> {
+            listeningRestart = null;
+            startListening();
+        };
+        mainHandler.postDelayed(listeningRestart, delayMs);
+    }
+
+    private void startVoiceService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        Intent service = new Intent(this, WakeListeningService.class);
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+        else startService(service);
+    }
+
+    private void stopVoiceService() {
+        stopService(new Intent(this, WakeListeningService.class));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Returning to JARVIS after an explicit sleep command is the user-controlled wake action.
+        if (voiceLoopEnabled == false) {
+            voiceLoopEnabled = true;
+            awaitingCommand = false;
+            startVoiceService();
+            scheduleListening(500);
+        } else if (recognizer != null && !recognitionActive && !isSpeaking) {
+            scheduleListening(500);
+        }
+    }
+
     private void startListening() {
-        if (!voiceLoopEnabled || isFinishing()) return;
+        if (!voiceLoopEnabled || isFinishing() || isSpeaking || recognitionActive) return;
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             status("इस फोन में Speech Recognition उपलब्ध नहीं है");
             return;
@@ -322,56 +370,64 @@ private Runnable timerRunnable;
             return;
         }
         try {
-            if (recognizer != null) { recognizer.cancel(); recognizer.destroy(); }
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-            recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle p) { status(awaitingCommand ? "जी, अपना कमांड बताइए" : "“हे आरोही” सुन रही हूँ"); }
-                @Override public void onBeginningOfSpeech() { status("सुन रही हूँ..."); }
-                @Override public void onRmsChanged(float r) {}
-                @Override public void onBufferReceived(byte[] b) {}
-                @Override public void onEndOfSpeech() { status("समझ रही हूँ..."); }
-                @Override public void onError(int e) {
-                    if (voiceLoopEnabled) mainHandler.postDelayed(() -> startListening(), 1200);
-                }
-                @Override public void onResults(Bundle b) {
-                    ArrayList<String> results = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String spoken = (results == null || results.isEmpty()) ? "" : results.get(0).trim();
-                    String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
-                    if (!awaitingCommand) {
-                        if (normalized.contains("हे आरोही") || normalized.contains("है आरोही")
-                                || normalized.equals("आरोही") || normalized.contains("hey arohi")
-                                || normalized.contains("hey arohi")) {
-                            awaitingCommand = true;
-                            status("जी, बताइए");
-                            speak("जी, बताइए।");
-                        } else {
-                            status("“हे आरोही” सुन रही हूँ");
-                            mainHandler.postDelayed(() -> startListening(), 500);
-                        }
-                    } else {
-                        awaitingCommand = false;
-                        if (!spoken.isEmpty()) handleCommand(spoken);
-                        else mainHandler.postDelayed(() -> startListening(), 500);
+            if (recognizer == null) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                recognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle p) {
+                        recognitionActive = true;
+                        status(awaitingCommand ? "जी सर, अपना कमांड बताइए" : "“JARVIS” सुन रहा हूँ");
                     }
-                }
-                @Override public void onPartialResults(Bundle b) {}
-                @Override public void onEvent(int t, Bundle p) {}
-            });
+                    @Override public void onBeginningOfSpeech() { status("सुन रही हूँ..."); }
+                    @Override public void onRmsChanged(float r) {}
+                    @Override public void onBufferReceived(byte[] b) {}
+                    @Override public void onEndOfSpeech() { status("समझ रही हूँ..."); }
+                    @Override public void onError(int e) {
+                        recognitionActive = false;
+                        if (voiceLoopEnabled) scheduleListening(e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1400 : 850);
+                    }
+                    @Override public void onResults(Bundle b) {
+                        recognitionActive = false;
+                        ArrayList<String> results = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        String spoken = (results == null || results.isEmpty()) ? "" : results.get(0).trim();
+                        String normalized = spoken.toLowerCase(Locale.ROOT).replace("है", "").trim();
+                        if (!awaitingCommand) {
+                            if (normalized.contains("जार्विस") || normalized.contains("जर्विस")
+                                    || normalized.equals("jarvis") || normalized.contains("hey jarvis")) {
+                                awaitingCommand = true;
+                                status("जी, बताइए");
+                                speak("जी, बताइए।");
+                            } else {
+                                status("“JARVIS” सुन रहा हूँ");
+                                scheduleListening(500);
+                            }
+                        } else {
+                            awaitingCommand = false;
+                            if (!spoken.isEmpty()) handleCommand(spoken);
+                            scheduleListening(700);
+                        }
+                    }
+                    @Override public void onPartialResults(Bundle b) {}
+                    @Override public void onEvent(int t, Bundle p) {}
+                });
+            }
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN");
+            String voiceLanguage = prefs.getString("voice_language", "hi-IN");
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLanguage);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLanguage);
             i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
             i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            recognitionActive = true;
             recognizer.startListening(i);
         } catch (Exception ex) {
-            mainHandler.postDelayed(() -> startListening(), 1500);
+            recognitionActive = false;
+            scheduleListening(1500);
         }
     }
 
     private String cleanAnswer(String text) {
-        return text.replace("SOLID AI", "Arohi AI")
-                .replace("Solid AI", "Arohi AI")
+        return text.replace("SOLID AI", "JARVIS")
+                .replace("Solid AI", "JARVIS")
                 .replace("**", "")
                 .replace("__", "")
                 .replace("`", "")
@@ -381,7 +437,7 @@ private Runnable timerRunnable;
 
     private void reply(String text) {
         String clean = cleanAnswer(text);
-        addLine("Arohi AI", clean);
+        addLine("JARVIS", clean);
         speak(clean);
     }
 
@@ -426,7 +482,7 @@ private Runnable timerRunnable;
     private String smallTalkAnswer(String text) {
         String n = text.toLowerCase(Locale.ROOT).trim();
         if (n.matches(".*(तुम्हारा नाम|आपका नाम|तुम कौन|आप कौन|who are you).*")) {
-            return "मेरा नाम आरोही है। मैं आपकी स्मार्ट हिंदी AI असिस्टेंट हूँ।";
+            return "मेरा नाम JARVIS है। मैं आपका स्मार्ट हिंदी AI असिस्टेंट हूँ।";
         }
         if (n.matches(".*(कैसी हो|कैसे हो|कैसी हैं|how are you).*")) {
             return "मैं ठीक हूँ। बताइए, मैं आपकी क्या मदद करूँ?";
@@ -435,8 +491,8 @@ private Runnable timerRunnable;
         if (n.matches("^(नमस्ते|नमस्कार|हेलो|हैलो|hello|hi)[!,. ]*$")) {
             return "नमस्ते सर! बताइए, मैं आपकी क्या मदद करूँ?";
         }
-        if (n.matches(".*(क्या कर सकती हो|क्या क्या.*कर|what can you do).*")) {
-            return "मैं सवालों के जवाब दे सकती हूँ, समय और तारीख बता सकती हूँ, गणित कर सकती हूँ, टाइमर लगा सकती हूँ और YouTube तथा Maps खोल सकती हूँ।";
+        if (n.matches(".*(क्या.*(कर सकते|कर सकती|कर पाते|कर पाती)|क्या[- ]क्या.*कर|what can you do|your capabilities).*")) {
+            return "सर, मैं इन कामों में मदद कर सकती हूँ: (1) किसी भी विषय पर सवालों के जवाब और जानकारी, (2) ईमेल, संदेश, नोट और डॉक्यूमेंट का मसौदा लिखना या सुधारना, (3) योजना, कामों की सूची और शेड्यूल बनाना, (4) हिंदी-अंग्रेज़ी सहित भाषाओं का अनुवाद और भाषा सुधारना, (5) कोड लिखने, समझने और त्रुटियाँ ठीक करने में तकनीकी मदद। आप बस काम बताइए। जहाँ किसी बाहरी ऐप में भेजना, सेव करना या कोई वास्तविक कार्रवाई करनी होगी, वहाँ आपकी अनुमति और उपलब्ध सुविधा जरूरी होगी।";
         }
         return null;
     }
@@ -465,9 +521,349 @@ private Runnable timerRunnable;
         return "जवाब है " + new java.text.DecimalFormat("0.##########").format(answer);
     }
 
+
+    private void showCommandEffect(String command) {
+        if (statusText == null) return;
+        statusText.setText("✦ " + command + " ✦");
+        statusText.setScaleX(0.92f);
+        statusText.setScaleY(0.92f);
+        statusText.setAlpha(0.55f);
+        statusText.animate().alpha(1f).scaleX(1.04f).scaleY(1.04f)
+                .setDuration(260).withEndAction(() ->
+                    statusText.animate().scaleX(1f).scaleY(1f).setDuration(180).start()
+                ).start();
+    }
+
+    private void openApp(String packageName, String appName, String fallbackUrl) {
+        try {
+            // Package visibility is declared in AndroidManifest.xml so installed apps
+            // can be found instead of sending the user to the app's public website.
+            Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                reply(appName + " खोल रहा हूँ।");
+                return;
+            }
+
+            // Only offer the Play Store when the requested app is genuinely unavailable.
+            try {
+                Intent store = new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("market://details?id=" + Uri.encode(packageName)));
+                startActivity(store);
+            } catch (Exception storeError) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
+            }
+            reply(appName + " इस फोन में नहीं मिला। डाउनलोड पेज खोल रहा हूँ।");
+        } catch (Exception e) {
+            Toast.makeText(this, appName + " नहीं खुल सका।", Toast.LENGTH_SHORT).show();
+            reply(appName + " नहीं खुल सका।");
+        }
+    }
+
+    // Discover launchable apps dynamically; no per-app package list is required.
+    private String normalizeAppName(String value) {
+        return value.toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", "")
+                .trim();
+    }
+
+    private boolean handleGenericAppLaunch(String raw) {
+        String target = raw.trim()
+                .replaceFirst("(?i)^.*?(जार्विस|जर्विस|jarvis|hey\\s+jarvis)\\s*", "")
+                .replaceFirst("(?i)^(कृपया\\s*)?(खोल दो|खोलो|खोलना|ओपन करो|ओपन|open|launch|start)\\s*", "")
+                .replaceFirst("(?i)\\s*(को\\s*)?(खोल दो|खोलो|खोलना|ओपन करो|ओपन|open|launch|start)$", "")
+                .replaceAll("[!?।,.]+$", "").trim();
+        if (target.isEmpty()) return false;
+
+        String lower = raw.toLowerCase(Locale.ROOT);
+        boolean isOpenRequest = lower.matches(".*(खोल|ओपन|open|launch|start).*");
+        if (!isOpenRequest) return false;
+
+        Intent query = new Intent(Intent.ACTION_MAIN);
+        query.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> installed = getPackageManager().queryIntentActivities(query, 0);
+        String wanted = normalizeAppName(target);
+        if (wanted.isEmpty()) return false;
+
+        ArrayList<ResolveInfo> matches = new ArrayList<>();
+        int bestScore = 0;
+        for (ResolveInfo info : installed) {
+            if (info.activityInfo == null) continue;
+            String label = info.loadLabel(getPackageManager()).toString();
+            String packageName = info.activityInfo.packageName;
+            String shortPackage = packageName.substring(packageName.lastIndexOf('.') + 1)
+                    .replace("_", "");
+            String normalizedLabel = normalizeAppName(label);
+            String normalizedPackage = normalizeAppName(shortPackage);
+            int score = 0;
+            if (wanted.equals(normalizedLabel) || wanted.equals(normalizedPackage)) score = 100;
+            else if (normalizedLabel.startsWith(wanted) || normalizedPackage.startsWith(wanted)) score = 80;
+            else if (normalizedLabel.contains(wanted) || wanted.contains(normalizedLabel)) score = 60;
+            if (score > bestScore) {
+                bestScore = score;
+                matches.clear();
+                matches.add(info);
+            } else if (score > 0 && score == bestScore) {
+                matches.add(info);
+            }
+        }
+
+        if (matches.isEmpty()) {
+            reply("सर, '" + target + "' नाम का लॉन्च होने वाला ऐप इस फोन में नहीं मिला। ऐप का सही नाम बताइए।");
+            return true;
+        }
+        if (matches.size() > 1) {
+            String[] labels = new String[matches.size()];
+            for (int i = 0; i < matches.size(); i++) {
+                labels[i] = matches.get(i).loadLabel(getPackageManager()).toString();
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("कौन-सा ऐप खोलना है?")
+                    .setItems(labels, (dialog, which) -> launchResolvedApp(matches.get(which)))
+                    .setNegativeButton("रद्द करें", null)
+                    .show();
+            return true;
+        }
+        launchResolvedApp(matches.get(0));
+        return true;
+    }
+
+    private void launchResolvedApp(ResolveInfo info) {
+        try {
+            Intent launch = new Intent(Intent.ACTION_MAIN);
+            launch.addCategory(Intent.CATEGORY_LAUNCHER);
+            launch.setClassName(info.activityInfo.packageName, info.activityInfo.name);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            reply(info.loadLabel(getPackageManager()).toString() + " खोल रहा हूँ।");
+        } catch (Exception e) {
+            reply("यह ऐप अभी नहीं खुल सका।");
+        }
+    }
+
+    private void openSystemApp(String category, String appName) {
+        try {
+            Intent launch = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, category);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            reply(appName + " खोल रहा हूँ।");
+        } catch (Exception e) {
+            reply(appName + " खोलने के लिए यह ऐप आपके फोन में उपलब्ध नहीं है।");
+        }
+    }
+
+    private boolean handleSocialActionNavigation(String raw, String q) {
+        boolean instagramFollow = (q.contains("instagram") || q.contains("इंस्टाग्राम"))
+                && (q.contains("follow") || q.contains("फॉलो"));
+        boolean youtubeSubscribe = (q.contains("youtube") || q.contains("यूट्यूब"))
+                && (q.contains("subscribe") || q.contains("सब्सक्राइब"));
+        if (!instagramFollow && !youtubeSubscribe) return false;
+
+        String target = raw.replaceFirst("(?i)^.*?(instagram|इंस्टाग्राम|youtube|यूट्यूब)\\s*(पर)?\\s*", "");
+        target = target.replaceFirst("(?i)\\s*(को\\s*)?(follow|फॉलो|subscribe|सब्सक्राइब).*$", "");
+        target = target.replaceFirst("(?i)\\s*(करो|करना|कर दो|कर दीजिए|कर देना)$", "").trim();
+        target = target.replaceAll("^[\\s:：,]+|[\\s,।!?]+$", "");
+
+        if (target.isEmpty()) {
+            reply(instagramFollow
+                    ? "कृपया Instagram का सही @username बताइए।"
+                    : "कृपया YouTube चैनल का @handle या नाम बताइए।");
+            return true;
+        }
+
+        final String destination;
+        final String actionName;
+        if (instagramFollow) {
+            if (target.startsWith("http://") || target.startsWith("https://")) {
+                destination = target;
+            } else {
+                String handle = target.startsWith("@") ? target.substring(1) : target;
+                if (handle.contains(" ")) {
+                    reply("Instagram के लिए कृपया सही @username बताइए, ताकि गलत प्रोफाइल न खुले।");
+                    return true;
+                }
+                destination = "https://www.instagram.com/" + Uri.encode(handle) + "/";
+            }
+            actionName = "Instagram प्रोफाइल";
+        } else {
+            if (target.startsWith("http://") || target.startsWith("https://")) {
+                destination = target;
+            } else if (target.startsWith("@")) {
+                destination = "https://www.youtube.com/" + Uri.encode(target);
+            } else {
+                destination = "https://www.youtube.com/results?search_query=" + Uri.encode(target);
+            }
+            actionName = "YouTube चैनल";
+        }
+
+        String instruction = instagramFollow
+                ? "मैं संबंधित Instagram प्रोफाइल खोलूँगा। प्रोफाइल सही होने की जाँच करके Follow बटन आपको स्वयं दबाना होगा।"
+                : "मैं संबंधित YouTube चैनल या खोज परिणाम खोलूँगा। सही चैनल जाँचकर Subscribe बटन आपको स्वयं दबाना होगा।";
+        new AlertDialog.Builder(this)
+                .setTitle(actionName + " खोलें?")
+                .setMessage(instruction + "\\n\\nक्या आगे बढ़ें?")
+                .setPositiveButton("हाँ, खोलें", (dialog, which) -> {
+                    openWeb(destination);
+                    reply(actionName + " खोल दिया है। कार्रवाई पूरी करने से पहले सही अकाउंट/चैनल जाँच लें।");
+                })
+                .setNegativeButton("रद्द करें", null)
+                .show();
+        return true;
+    }
+
+    private boolean handleSocialCommand(String raw, String q) {
+        if ((q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप"))
+                && (q.contains("लिखो") || q.contains("लिखकर") || q.contains("भेजो")
+                    || q.contains("message") || q.contains("send"))) {
+            String message = raw.replaceFirst("(?i).*?(लिखकर|लिखो|message|send|भेजो)\\s*", "").trim();
+            if (message.isEmpty()) {
+                reply("कृपया बताइए WhatsApp पर क्या लिखना है।");
+                return true;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("WhatsApp संदेश तैयार है")
+                    .setMessage("यह संदेश साझा करने के लिए तैयार है:\\n\\n" + message
+                            + "\\n\\nआगे WhatsApp में संपर्क चुनकर भेजने से पहले संदेश जाँच लें।")
+                    .setPositiveButton("WhatsApp खोलें", (d, w) -> {
+                        try {
+                            Intent share = new Intent(Intent.ACTION_SEND);
+                            share.setType("text/plain");
+                            share.putExtra(Intent.EXTRA_TEXT, message);
+                            share.setPackage("com.whatsapp");
+                            startActivity(share);
+                        } catch (Exception e) {
+                            Intent share = new Intent(Intent.ACTION_SEND);
+                            share.setType("text/plain");
+                            share.putExtra(Intent.EXTRA_TEXT, message);
+                            startActivity(Intent.createChooser(share, "संदेश साझा करें"));
+                        }
+                    })
+                    .setNegativeButton("रद्द करें", null)
+                    .show();
+            return true;
+        }
+
+        if ((q.contains("gmail") || q.contains("जीमेल") || q.contains("ईमेल"))
+                && (q.contains("खोल") || q.contains("open"))) {
+            openSystemApp(Intent.CATEGORY_APP_EMAIL, "ईमेल ऐप");
+            return true;
+        }
+        if ((q.contains("calculator") || q.contains("कैलकुलेटर") || q.contains("गणना ऐप"))
+                && (q.contains("खोल") || q.contains("open"))) {
+            openSystemApp(Intent.CATEGORY_APP_CALCULATOR, "कैलकुलेटर");
+            return true;
+        }
+        if ((q.contains("chrome") || q.contains("ब्राउज़र") || q.contains("browser"))
+                && (q.contains("खोल") || q.contains("open"))) {
+            openSystemApp(Intent.CATEGORY_APP_BROWSER, "ब्राउज़र");
+            return true;
+        }
+        if ((q.contains("instagram") || q.contains("इंस्टाग्राम"))
+                && (q.contains("खोल") || q.contains("open"))) {
+            openApp("com.instagram.android", "Instagram", "https://www.instagram.com/");
+            return true;
+        }
+        if (q.contains("facebook") || q.contains("फेसबुक")) {
+            openApp("com.facebook.katana", "Facebook", "https://www.facebook.com/");
+            return true;
+        }
+        if (q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप")) {
+            openApp("com.whatsapp", "WhatsApp", "https://www.whatsapp.com/");
+            return true;
+        }
+        if (q.contains("youtube") || q.contains("यूट्यूब")) {
+            String term = raw.replaceFirst("(?i)youtube|यूट्यूब", "")
+                    .replaceFirst("(?i)^\\s*पर\\s*", "")
+                    .replaceFirst("(?i)\\s*(पर)?\\s*(search|सर्च|खोजो|ढूँढो|ढूंढो)\\s*", " ")
+                    .trim();
+            String url = term.isEmpty() ? "https://www.youtube.com/"
+                    : "https://www.youtube.com/results?search_query=" + Uri.encode(term);
+            openWeb(url);
+            reply(term.isEmpty() ? "YouTube खोल रहा हूँ।" : term + " के लिए YouTube खोज खोल रहा हूँ।");
+            return true;
+        }
+        return false;
+    }
+
+    // Safe self-diagnostics and recovery: repairs only this app's own listening state.
+    private boolean handleSelfMaintenanceCommand(String q) {
+        boolean repair = q.contains("खुद को ठीक") || q.contains("अपना सिस्टम ठीक")
+                || q.contains("self repair") || q.contains("repair yourself")
+                || q.contains("सिस्टम सुधार");
+        boolean check = q.contains("सिस्टम जाँच") || q.contains("सिस्टम जांच")
+                || q.contains("अपनी स्थिति बताओ") || q.contains("self check")
+                || q.contains("system check") || q.contains("डायग्नोस्टिक");
+        if (!repair && !check) return false;
+
+        if (repair) {
+            voiceLoopEnabled = true;
+            awaitingCommand = false;
+            if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+            listeningRestart = null;
+            recognitionActive = false;
+            if (recognizer != null) {
+                try { recognizer.cancel(); } catch (Exception ignored) {}
+                try { recognizer.destroy(); } catch (Exception ignored) {}
+                recognizer = null;
+            }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                status("माइक्रोफोन अनुमति चाहिए");
+                reply("मैंने अपनी वॉइस प्रक्रिया रीसेट कर दी है। माइक्रोफोन अनुमति अभी नहीं मिली है, इसलिए आवाज़ शुरू करने से पहले अनुमति माँगूँगी।");
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                return true;
+            }
+            try {
+                stopVoiceService();
+                startVoiceService();
+                status("JARVIS अपना सिस्टम जाँचकर फिर शुरू कर रहा है");
+                scheduleListening(900);
+                reply("मैंने अपनी सुनने की प्रक्रिया रीसेट की है और सुरक्षित रिकवरी शुरू कर दी है।");
+            } catch (Exception e) {
+                status("रिकवरी पूरी नहीं हो सकी");
+                reply("मैं इस हिस्से को अपने-आप ठीक नहीं कर पाई। कृपया ऐप बंद करके दोबारा खोलें।");
+            }
+            return true;
+        }
+
+        boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean speech = SpeechRecognizer.isRecognitionAvailable(this);
+        boolean voice = ttsReady;
+        String report = "JARVIS सिस्टम जाँच:\\n"
+                + "माइक्रोफोन अनुमति: " + (mic ? "उपलब्ध" : "नहीं मिली") + "\\n"
+                + "Speech Recognition: " + (speech ? "उपलब्ध" : "उपलब्ध नहीं") + "\\n"
+                + "बोलने की सेवा (TTS): " + (voice ? "तैयार" : "तैयार नहीं") + "\\n"
+                + "वॉइस लूप: " + (voiceLoopEnabled ? "चालू" : "स्लीप मोड");
+        status("सिस्टम जाँच पूरी");
+        reply(report);
+        return true;
+    }
+
     private void handleCommand(String raw) {
+        showCommandEffect(raw);
         String q = raw.toLowerCase(Locale.ROOT).trim();
         addLine("आप", raw);
+
+        if (handleSelfMaintenanceCommand(q)) return;
+
+        if (q.contains("बंद हो जाओ") || q.contains("अब बंद हो") ||
+                q.contains("सो जाओ") || q.contains("सुनना बंद") ||
+                q.contains("stop listening") || q.contains("go to sleep") ||
+                q.equals("sleep") || q.contains("shut down listening")) {
+            voiceLoopEnabled = false;
+            awaitingCommand = false;
+            if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+            listeningRestart = null;
+            recognitionActive = false;
+            if (recognizer != null) {
+                try { recognizer.cancel(); } catch (Exception ignored) {}
+            }
+            status("JARVIS स्लीप मोड में है — दोबारा शुरू करने के लिए ऐप खोलें");
+            reply("जी सर। मैं अब सुनना बंद कर रही हूँ। जब आप दोबारा ऐप खोलेंगे, मैं फिर तैयार रहूँगी।");
+            return;
+        }
 
         if (q.contains("मेरा नाम") && !q.contains("क्या") && (q.contains("याद रखना") || q.contains("याद रखो"))) {
             java.util.regex.Matcher nameMatcher =
@@ -526,6 +922,25 @@ private Runnable timerRunnable;
             reply(calculation);
             return;
         }
+        if (handleSocialActionNavigation(raw, q)) return;
+        if (handleSocialCommand(raw, q)) return;
+
+        if ((q.contains("ईमेल लिखो") || q.contains("email draft") || q.contains("नोट लिखो")
+                || q.contains("message draft") || q.contains("संदेश तैयार करो"))
+                && !q.contains("whatsapp") && !q.contains("व्हाट्सएप")) {
+            String draft = raw.replaceFirst("(?i).*?(ईमेल लिखो|email draft|नोट लिखो|message draft|संदेश तैयार करो)\\s*", "").trim();
+            if (draft.isEmpty()) {
+                reply("सर, कृपया बताइए कि ईमेल या नोट में क्या लिखना है।");
+                return;
+            }
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(Intent.EXTRA_TEXT, draft);
+            startActivity(Intent.createChooser(share, "ड्राफ्ट किस ऐप में खोलना है?"));
+            reply("ड्राफ्ट तैयार है। सूची से ऐप चुनें और भेजने या सेव करने से पहले जाँच लें।");
+            return;
+        }
+
         if (q.contains("यूट्यूब")) {
             String term = raw.replaceFirst("यूट्यूब", "")
                     .replaceFirst("(?i)^\\s*पर\\s*", "")
@@ -540,7 +955,18 @@ private Runnable timerRunnable;
             }
             return;
         }
-        if (q.contains("मैप") || q.contains("नक्शा")) {
+        if (q.startsWith("search ") || q.startsWith("google ") || q.contains("search for ")) {
+            String term = raw.replaceFirst("(?i)^\\s*(search for|search|google)\\s*", "").trim();
+            if (!term.isEmpty()) {
+                openWeb("https://www.google.com/search?q=" + Uri.encode(term));
+                reply("Searching the web for " + term);
+            } else {
+                openWeb("https://www.google.com/");
+                reply("Opening Google search.");
+            }
+            return;
+        }
+        if (q.contains("मैप") || q.contains("नक्शा") || q.contains("maps") || q.contains("map")) {
             openWeb("https://maps.google.com");
             reply("गूगल मैप खोल रहा हूँ।");
             return;
@@ -563,6 +989,7 @@ private Runnable timerRunnable;
             reply("नमस्ते " + (name.isEmpty() ? "" : name) + "! बताइए, मैं आपकी क्या मदद करूँ?");
             return;
         }
+        if (handleGenericAppLaunch(raw)) return;
         askAI(raw);
     }
 
@@ -573,7 +1000,7 @@ private void askAI(String question) {
     }
 
     waitingForAI = true;
-    addLine("Arohi AI", "आपका जवाब तैयार कर रही हूँ...");
+    addLine("JARVIS", "आपका जवाब तैयार कर रही हूँ...");
 
     networkExecutor.execute(() -> {
         String answer;
@@ -613,7 +1040,8 @@ private String sendToAI(String question) throws Exception {
         );
 
         JSONObject payload = new JSONObject();
-        payload.put("message", question);
+        payload.put("message",
+                "आप JARVIS हैं, एक सक्षम, विनम्र और संक्षिप्त हिंदी-प्रथम AI सहायक। उपयोगकर्ता के वास्तविक अनुरोध का सीधे समाधान दें; अपनी क्षमताओं की सूची तभी दें जब पूछा जाए। आप सामान्य ज्ञान और किसी भी विषय के सवालों का उत्तर दें; ईमेल, संदेश, नोट और डॉक्यूमेंट के उपयोगी मसौदे लिखें; योजनाएँ, टू-डू सूची और शेड्यूल बनाएँ; अनुवाद तथा भाषा-सुधार करें; प्रोग्रामिंग कोड लिखें, समझाएँ और डिबग करें। आवश्यक जानकारी न हो तो केवल सबसे जरूरी एक सवाल पूछें। जवाब स्पष्ट, सही, व्यवस्थित और जरूरत के अनुसार उदाहरण सहित दें। तथ्य निश्चित न हों तो अनिश्चितता बताएँ। यह दावा न करें कि आपने ईमेल भेजा, फाइल सेव की, वेबसाइट बदली या कोई बाहरी कार्रवाई की है, जब तक ऐप ने सचमुच वह कार्रवाई न की हो। उपयोगकर्ता के प्रश्न का उत्तर दें: " + question);
 
         JSONArray recentHistory = new JSONArray();
 
@@ -736,37 +1164,32 @@ private String sendToAI(String question) throws Exception {
     private void showCompanyControl() {
         String message = "कंपनी का अधिकार क्रम\n\n"
                 + "आप — Owner / CEO / Final Authority\n"
-                + "Arohi AI — Chief AI Manager\n"
+                + "JARVIS — Chief AI Manager\n"
                 + "AI Employees — Arohi की टीम\n\n"
                 + "Arohi आपके निर्देश लेगी, काम को विभागों में बाँटेगी और आपको रिपोर्ट देगी। "
                 + "बाहरी या संवेदनशील कार्रवाई से पहले आपकी स्पष्ट मंजूरी जरूरी होगी।\n\n"
                 + "टीम के वास्तविक parallel AI agents और सर्वर-आधारित task execution अगले विकास चरण में जोड़े जाएँगे; यह स्क्रीन अभी अधिकार और नियंत्रण का आधार है।";
         new AlertDialog.Builder(this)
-                .setTitle("👑 Arohi AI Company")
+                .setTitle("👑 JARVIS Company")
                 .setMessage(message)
                 .setPositiveButton("ठीक है", null)
                 .show();
     }
 
     private void openWeb(String url) {
-        new AlertDialog.Builder(this)
-                .setTitle("आपकी अनुमति चाहिए")
-                .setMessage("Arohi यह लिंक बाहरी ऐप/ब्राउज़र में खोलेगी:\n" + url + "\n\nक्या आप आगे बढ़ना चाहते हैं?")
-                .setPositiveButton("हाँ, खोलें", (dialog, which) -> {
-                    try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                        startActivity(intent);
-                    } catch (Exception e) {
-                        Toast.makeText(this, "लिंक नहीं खुल सका।", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("रद्द करें", null)
-                .show();
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "लिंक नहीं खुल सका।", Toast.LENGTH_SHORT).show();
+            reply("लिंक नहीं खुल सका।");
+        }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQ_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            startVoiceService();
             startListening();
         } else if (requestCode == REQ_AUDIO) {
             Toast.makeText(this, "आवाज़ के लिए माइक्रोफोन अनुमति जरूरी है।", Toast.LENGTH_LONG).show();
@@ -775,9 +1198,14 @@ private String sendToAI(String question) throws Exception {
 
     @Override protected void onDestroy() {
         if (timerRunnable != null) mainHandler.removeCallbacks(timerRunnable);
-        if (recognizer != null) recognizer.destroy();
+        if (listeningRestart != null) mainHandler.removeCallbacks(listeningRestart);
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) {}
+            recognizer.destroy();
+        }
         if (tts != null) tts.shutdown();
         networkExecutor.shutdownNow();
+        stopVoiceService();
         super.onDestroy();
     }
 }
