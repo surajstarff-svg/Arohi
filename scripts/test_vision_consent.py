@@ -2,6 +2,7 @@ from pathlib import Path
 import unittest
 
 HTML = Path("index.html").read_text(encoding="utf-8")
+ACCOUNT = Path("account.html").read_text(encoding="utf-8")
 
 class VisionConsentContract(unittest.TestCase):
     def test_no_in_app_vision_buttons(self):
@@ -23,6 +24,23 @@ class VisionConsentContract(unittest.TestCase):
         self.assertIn("stopVision();", HTML)
         self.assertIn('addEventListener("ended",stopVision', HTML)
         self.assertIn('addEventListener("pagehide",stopVision)', HTML)
+
+    def test_browser_vision_uploads_one_explicitly_consented_frame(self):
+        self.assertIn('AROHI_API+"/api/vision"', HTML)
+        self.assertIn('consent:true', HTML)
+        self.assertIn('imageBase64', HTML)
+        self.assertIn('canvas.toDataURL("image/jpeg",0.72)', HTML)
+        self.assertIn('display("अरोही: "+answer)', HTML)
+
+    def test_screen_picker_is_opened_only_from_visible_continue_button(self):
+        self.assertIn('id="visionContinue"', HTML)
+        self.assertIn('visionContinue.addEventListener("click",()=>startVision("screen"))', HTML)
+        self.assertIn('getDisplayMedia({video:true,audio:false})', HTML)
+
+    def test_owner_can_enable_or_disable_vision_feature(self):
+        self.assertIn('vision:"कैमरा और स्क्रीन Vision"', ACCOUNT)
+        self.assertIn('vision:0', ACCOUNT)
+        self.assertIn('["voice","memory","employee_beta","app_control","vision"].includes(k)', ACCOUNT)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

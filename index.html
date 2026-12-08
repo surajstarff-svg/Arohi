@@ -173,8 +173,9 @@ button:hover{filter:brightness(1.16);box-shadow:inset 0 1px 0 #ffffff99,0 7px 24
 
 <section id="visionPanel" aria-label="Vision and Control" style="width:min(92%,440px);margin:18px auto;padding:16px;border:1px solid #5268a8;border-radius:16px;background:#111a32;color:#eef2ff;text-align:left">
  <h3 style="margin:0 0 8px">👁️ Vision &amp; Control — आपकी अनुमति से</h3>
- <p style="font-size:13px;color:#b9c8e8">कैमरा और स्क्रीन शेयरिंग डिफ़ॉल्ट रूप से बंद हैं। शुरू करने पर ब्राउज़र की अनुमति माँगी जाएगी। वीडियो इसी डिवाइस पर preview होगा; अभी कोई तस्वीर सर्वर पर नहीं भेजी जाती।</p>
+ <p style="font-size:13px;color:#b9c8e8">कैमरा और स्क्रीन शेयरिंग डिफ़ॉल्ट रूप से बंद हैं। आपकी स्पष्ट हाँ और ब्राउज़र की अनुमति के बाद केवल एक फ्रेम Gemini को भेजा जाएगा। तस्वीर सेव नहीं होगी।</p>
  <video id="visionPreview" autoplay muted playsinline style="display:none;width:100%;max-height:260px;background:#050914;border-radius:10px"></video>
+ <button id="visionContinue" type="button" hidden style="width:100%;margin-top:8px">स्क्रीन चुनें और विश्लेषण करें</button>
  <div id="visionStatus" role="status" style="font-size:13px;margin:10px 0">Vision बंद है।</div>
  <p style="font-size:12px;color:#9fb5e8">कैमरा/स्क्रीन केवल आपकी आवाज़ में स्पष्ट अनुमति के बाद अनुरोध किए जाएँगे। सक्रिय होने पर यह संकेत और स्थानीय preview दिखेगा।</p>
 </section>
@@ -1118,11 +1119,13 @@ async function handleCommand(question){
   if(/^(हाँ|हां|जी हाँ|जी हां|अनुमति है|हाँ अनुमति है|करो|ठीक है)$/i.test(q)){
    const kind = pendingVisionKind;
    pendingVisionKind = null;
-   if(kind === "camera") await startVision("camera");
-   else {
-    visionStatus.textContent = "स्क्रीन शेयरिंग के लिए ब्राउज़र की सुरक्षा के कारण सिस्टम चयन-पॉपअप को वास्तविक उपयोगकर्ता टैप से खोलना पड़ता है।";
-    await speak("आपकी अनुमति मिल गई, लेकिन इस ब्राउज़र में केवल आवाज़ से स्क्रीन शेयरिंग का सिस्टम पॉपअप नहीं खुल सकता।");
-   }
+    if(kind === "camera") {
+     await startVision("camera");
+    } else {
+     visionContinue.hidden = false;
+     visionStatus.textContent = "आपकी अनुमति मिल गई। अब नीचे “स्क्रीन चुनें” दबाएँ; ब्राउज़र का अपना स्क्रीन चयन खुलेगा।";
+     await speak("आपकी अनुमति मिल गई। स्क्रीन शेयरिंग का सुरक्षित चयन खोलने के लिए नीचे स्क्रीन चुनें बटन दबाएँ।");
+    }
    return;
   }
   if(/^(नहीं|ना|मत करो|रद्द|कैंसल)$/i.test(q)){
@@ -1292,19 +1295,29 @@ document.addEventListener("visibilitychange",()=>{
 });
 
 // =====================================
-// CONSENT-FIRST VISION (LOCAL PREVIEW ONLY)
+// =====================================
+// CONSENT-FIRST ONE-FRAME GEMINI VISION
 // =====================================
 let visionStream = null;
 let pendingVisionKind = null;
 const visionVideo = $("visionPreview");
 const visionStatus = $("visionStatus");
+const visionContinue = $("visionContinue");
+
 function stopVision(){
  if(visionStream){ visionStream.getTracks().forEach(track=>track.stop()); visionStream=null; }
  if(visionVideo){ visionVideo.pause(); visionVideo.srcObject=null; visionVideo.style.display="none"; }
- if(visionStatus) visionStatus.textContent="Vision बंद है। कोई मीडिया अपलोड या सेव नहीं किया गया।";
+ if(visionContinue) visionContinue.hidden = true;
+ if(visionStatus) visionStatus.textContent="Vision बंद है। कोई मीडिया सक्रिय नहीं है।";
 }
+
 async function startVision(kind){
  stopVision();
+ if(!localStorage.getItem("arohi_device_token")){
+  visionStatus.textContent="पहले Owner अकाउंट से इस ब्राउज़र को जोड़ें।";
+  await speak("Vision इस्तेमाल करने से पहले इस ब्राउज़र को अपने Owner अकाउंट से जोड़ना होगा।");
+  return;
+ }
  try{
   if(!navigator.mediaDevices) throw new Error("यह ब्राउज़र मीडिया अनुमति सपोर्ट नहीं करता।");
   if(kind==="camera"){
@@ -1312,20 +1325,53 @@ async function startVision(kind){
    visionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
   }else{
    if(!navigator.mediaDevices.getDisplayMedia) throw new Error("स्क्रीन शेयरिंग इस ब्राउज़र में उपलब्ध नहीं है।");
+   // The browser's picker is invoked directly from the visible button click.
    visionStream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
   }
   visionVideo.srcObject=visionStream;
   visionVideo.style.display="block";
-  visionStatus.textContent=(kind==="camera"?"कैमरा":"स्क्रीन")+" सक्रिय है — केवल स्थानीय preview। बंद करने के लिए बोलें: “आरोही, कैमरा बंद करो”।";
   visionStream.getVideoTracks().forEach(track=>track.addEventListener("ended",stopVision,{once:true}));
   await visionVideo.play();
-  await speak(kind==="camera"?"कैमरा चालू है। मैं केवल इस डिवाइस पर preview देख रही हूँ।":"स्क्रीन शेयरिंग चालू है।");
+  const sourceWidth=visionVideo.videoWidth;
+  const sourceHeight=visionVideo.videoHeight;
+  if(!sourceWidth||!sourceHeight) throw new Error("कैमरा/स्क्रीन से फ्रेम नहीं मिला।");
+  const scale=Math.min(1,1280/sourceWidth,1280/sourceHeight);
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(sourceWidth*scale));
+  canvas.height=Math.max(1,Math.round(sourceHeight*scale));
+  const context=canvas.getContext("2d");
+  if(!context) throw new Error("तस्वीर तैयार नहीं हो सकी।");
+  context.drawImage(visionVideo,0,0,canvas.width,canvas.height);
+  const imageBase64=canvas.toDataURL("image/jpeg",0.72).split(",")[1]||"";
+  if(!imageBase64||imageBase64.length>5300000) throw new Error("तस्वीर सुरक्षित आकार सीमा से बड़ी है।");
+  visionStatus.textContent="आपकी अनुमति से एक फ्रेम Gemini को भेजा जा रहा है…";
+  const response=await fetch(AROHI_API+"/api/vision",{
+   method:"POST",
+   headers:{"Content-Type":"application/json",...deviceAuthHeaders()},
+   body:JSON.stringify({
+    consent:true,
+    mimeType:"image/jpeg",
+    imageBase64,
+    prompt:kind==="camera"?"इस कैमरा तस्वीर में क्या दिखाई दे रहा है? हिंदी में बताइए।":"इस स्क्रीन पर क्या दिखाई दे रहा है? हिंदी में समझाइए।"
+   })
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok) throw new Error(data.error||"Vision विश्लेषण पूरा नहीं हुआ।");
+  const answer=String(data.reply||"").trim();
+  if(!answer) throw new Error("AI Vision का जवाब खाली मिला।");
+  stopVision();
+  visionStatus.textContent="एक फ्रेम का विश्लेषण पूरा हुआ। कैमरा/स्क्रीन बंद है; तस्वीर सेव नहीं की गई।";
+  display("अरोही: "+answer);
+  await speak(answer);
  }catch(error){
   stopVision();
-  visionStatus.textContent="शुरू नहीं हुआ: "+(error && error.message ? error.message : "अनुमति नहीं मिली।");
-  await speak("कैमरा शुरू नहीं हो पाया। कृपया ब्राउज़र की अनुमति जाँचें।");
+  const reason=error&&error.message?error.message:"अनुमति नहीं मिली।";
+  visionStatus.textContent="Vision पूरा नहीं हुआ: "+reason;
+  await speak("Vision पूरा नहीं हो पाया। "+reason);
  }
 }
+
+visionContinue.addEventListener("click",()=>startVision("screen"));
 window.addEventListener("pagehide",stopVision);
 
 // =====================================
