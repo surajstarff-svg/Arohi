@@ -34,7 +34,7 @@ public class WakeListeningService extends Service {
 
     private static final String CHANNEL_ID = "jarvis_voice_session";
     private static final int NOTIFICATION_ID = 4102;
-    private static final float WAKE_THRESHOLD = 0.55f;
+    private static final float WAKE_THRESHOLD = 0.45f;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
@@ -44,6 +44,7 @@ public class WakeListeningService extends Service {
     private boolean recognitionRunning = false;
     private boolean wakeNotificationShown = false;
     private boolean assistantSessionRequested = false;
+    private boolean wakeDetectorReady = false;
     private Runnable restartRunnable;
 
     @Override public void onCreate() {
@@ -132,7 +133,9 @@ public class WakeListeningService extends Service {
                 ? "ऐप खुला होने पर JARVIS सुनता है"
                 : (commandMode
                     ? "JARVIS चालू है — अगली कमांड सुन रहा है"
-                    : "केवल Hey JARVIS wake word सुन रहा है");
+                    : (wakeDetectorReady
+                        ? "Hey JARVIS wake word सुन रहा है"
+                        : "Wake-word engine शुरू नहीं हुआ — माइक्रोफोन/सेवा जाँचें"));
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
@@ -155,6 +158,7 @@ public class WakeListeningService extends Service {
         if (!backgroundListening || !hasMicrophonePermission() || commandMode) return;
         stopBackgroundRecognition();
         stopWakeWordDetection();
+        wakeDetectorReady = false;
         try {
             wakeWordDetector = new OpenWakeWord.Builder(getApplicationContext())
                     .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
@@ -166,12 +170,14 @@ public class WakeListeningService extends Service {
                     onWakeWordDetected();
                 }
             });
+            wakeDetectorReady = true;
             updateNotification(false);
         } catch (Exception e) {
             stopWakeWordDetection();
+            wakeDetectorReady = false;
             updateNotification(false);
             // Do not silently fall back to continuous SpeechRecognizer wake detection.
-            // That was the unreliable always-listening implementation being replaced.
+            // The notification now reports that local wake detection did not start.
         }
     }
 
@@ -188,6 +194,7 @@ public class WakeListeningService extends Service {
     }
 
     private void stopWakeWordDetection() {
+        wakeDetectorReady = false;
         if (wakeWordDetector != null) {
             try { wakeWordDetector.stop(); } catch (Exception ignored) {}
             try { wakeWordDetector.release(); } catch (Exception ignored) {}
