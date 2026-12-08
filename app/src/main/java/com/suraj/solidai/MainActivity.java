@@ -533,24 +533,19 @@ private Runnable listeningRestart;
     }
 
     private void openApp(String packageName, String appName, String fallbackUrl) {
-        new AlertDialog.Builder(this)
-                .setTitle("JARVIS — " + appName)
-                .setMessage(appName + " खोलने की अनुमति दें?")
-                .setPositiveButton("हाँ, खोलो", (d, w) -> {
-                    try {
-                        Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
-                        if (launch != null) {
-                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(launch);
-                        } else {
-                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
-                        }
-                    } catch (Exception e) {
-                        Toast.makeText(this, appName + " नहीं खुल सका।", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("रद्द करें", null)
-                .show();
+        try {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+            } else {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
+            }
+            reply(appName + " खोल रहा हूँ।");
+        } catch (Exception e) {
+            Toast.makeText(this, appName + " नहीं खुल सका।", Toast.LENGTH_SHORT).show();
+            reply(appName + " नहीं खुल सका।");
+        }
     }
 
     private void openSystemApp(String category, String appName) {
@@ -970,19 +965,13 @@ private String sendToAI(String question) throws Exception {
     }
 
     private void openWeb(String url) {
-        new AlertDialog.Builder(this)
-                .setTitle("आपकी अनुमति चाहिए")
-                .setMessage("Arohi यह लिंक बाहरी ऐप/ब्राउज़र में खोलेगी:\n" + url + "\n\nक्या आप आगे बढ़ना चाहते हैं?")
-                .setPositiveButton("हाँ, खोलें", (dialog, which) -> {
-                    try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                        startActivity(intent);
-                    } catch (Exception e) {
-                        Toast.makeText(this, "लिंक नहीं खुल सका।", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("रद्द करें", null)
-                .show();
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "लिंक नहीं खुल सका।", Toast.LENGTH_SHORT).show();
+            reply("लिंक नहीं खुल सका।");
+        }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
