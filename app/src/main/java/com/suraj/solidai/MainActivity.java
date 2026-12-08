@@ -482,6 +482,9 @@ private Runnable listeningRestart;
 
     private void setBackgroundWakeListening(boolean enabled) {
         if (!voiceLoopEnabled) return;
+        // Android requires RECORD_AUDIO before a microphone foreground service starts.
+        if (enabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) return;
         Intent service = new Intent(this, WakeListeningService.class);
         service.setAction(enabled ? WakeListeningService.ACTION_LISTEN_BACKGROUND
                                   : WakeListeningService.ACTION_PAUSE_BACKGROUND);
@@ -1080,12 +1083,19 @@ private Runnable listeningRestart;
             status("JARVIS स्लीप मोड में है — केवल JARVIS wake word सुनेगा");
             addLine("JARVIS", "जी सर। अब मैं केवल JARVIS कहकर दोबारा चालू करने का इंतज़ार करूँगा।");
             if (ttsReady) {
+                setServiceSpeechState(true);
+                tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String utteranceId) {}
+                    @Override public void onDone(String utteranceId) {
+                        mainHandler.post(() -> setServiceSpeechState(false));
+                    }
+                    @Override public void onError(String utteranceId) {
+                        mainHandler.post(() -> setServiceSpeechState(false));
+                    }
+                });
                 tts.speak("जी सर। अब मैं केवल JARVIS कहकर दोबारा चालू होने का इंतज़ार करूँगा।",
                         TextToSpeech.QUEUE_FLUSH, null, "jarvis_sleep_ack");
             }
-            mainHandler.postDelayed(() -> {
-                if (voiceLoopEnabled && !isFinishing()) setBackgroundWakeListening(true);
-            }, ttsReady ? 1700 : 300);
             return;
         }
 
