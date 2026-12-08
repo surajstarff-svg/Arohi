@@ -78,6 +78,18 @@ public class WakeListeningService extends Service {
                 backgroundListening = false;
                 updateNotification(false);
             }
+        } else if (intent == null) {
+            // Android may recreate a sticky foreground service after process reclaim.
+            // Resume wake-word listening only after the user previously granted mic access.
+            if (hasMicrophonePermission() && SpeechRecognizer.isRecognitionAvailable(this)) {
+                backgroundListening = true;
+                wakeNotificationShown = false;
+                assistantSessionRequested = false;
+                updateNotification(false);
+                scheduleRecognition(900);
+            } else {
+                updateNotification(false);
+            }
         } else {
             updateNotification(false);
         }
@@ -114,8 +126,8 @@ public class WakeListeningService extends Service {
                             : "ऐप खुला होने पर आवाज़ सुनता है"))
                 .setContentIntent(contentIntent)
                 .setOngoing(true)
-                .setCategory(Notification.CATEGORY_SERVICE)
-                .addAction(android.R.drawable.ic_media_pause, "वॉइस बंद करें", stopIntent);
+                .setCategory(Notification.CATEGORY_SERVICE);
+        // No in-app off button: listening stops only on the spoken sleep command.
         return builder.build();
     }
 
