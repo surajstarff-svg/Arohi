@@ -837,6 +837,23 @@ private Runnable listeningRestart;
         boolean isOpenRequest = lower.matches("(?s).*(खोल|ओपन|open|launch|start|चलाओ|चला दो|चालू करो|शुरू करो|लॉन्च).*");
         if (!isOpenRequest) return false;
 
+        // Resolve WhatsApp from the original utterance before stripping Hindi/English
+        // filler words. Speech engines vary between "WhatsApp खोलो", "व्हाट्सएप ओपन करो"
+        // and "WhatsApp को खोल दो"; all should reach the same package resolver.
+        boolean asksWhatsApp = lower.contains("whatsapp") || lower.contains("whats app")
+                || lower.contains("व्हाट्सएप") || lower.contains("व्हाट्स अप")
+                || lower.contains("व्हाट्सअप") || lower.contains("व्हाट्स एप")
+                || lower.contains("वाट्सएप") || lower.contains("व्हाट्सऐप");
+        if (asksWhatsApp) {
+            boolean business = lower.contains("business") || lower.contains("बिजनेस");
+            openInstalledApp(business
+                    ? new String[]{"com.whatsapp.w4b", "com.whatsapp"}
+                    : new String[]{"com.whatsapp", "com.whatsapp.w4b"},
+                    business ? "WhatsApp Business" : "WhatsApp",
+                    business ? "https://www.whatsapp.com/business/" : "https://www.whatsapp.com/");
+            return true;
+        }
+
         // Remove wake words and command/filler words; the remaining phrase is the app name.
         String target = raw
                 .replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
