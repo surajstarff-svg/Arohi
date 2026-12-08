@@ -553,6 +553,17 @@ private Runnable listeningRestart;
                 .show();
     }
 
+    private void openSystemApp(String category, String appName) {
+        try {
+            Intent launch = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, category);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            reply(appName + " खोल रहा हूँ।");
+        } catch (Exception e) {
+            reply(appName + " खोलने के लिए यह ऐप आपके फोन में उपलब्ध नहीं है।");
+        }
+    }
+
     private boolean handleSocialCommand(String raw, String q) {
         if ((q.contains("whatsapp") || q.contains("व्हाट्सएप") || q.contains("व्हाट्स अप"))
                 && (q.contains("लिखो") || q.contains("लिखकर") || q.contains("भेजो")
@@ -585,7 +596,23 @@ private Runnable listeningRestart;
             return true;
         }
 
-        if (q.contains("instagram") || q.contains("इंस्टाग्राम")) {
+        if ((q.contains("gmail") || q.contains("जीमेल") || q.contains("ईमेल"))
+                && (q.contains("खोल") || q.contains("open"))) {
+            openSystemApp(Intent.CATEGORY_APP_EMAIL, "ईमेल ऐप");
+            return true;
+        }
+        if ((q.contains("calculator") || q.contains("कैलकुलेटर") || q.contains("गणना ऐप"))
+                && (q.contains("खोल") || q.contains("open"))) {
+            openSystemApp(Intent.CATEGORY_APP_CALCULATOR, "कैलकुलेटर");
+            return true;
+        }
+        if ((q.contains("chrome") || q.contains("ब्राउज़र") || q.contains("browser"))
+                && (q.contains("खोल") || q.contains("open"))) {
+            openSystemApp(Intent.CATEGORY_APP_BROWSER, "ब्राउज़र");
+            return true;
+        }
+        if ((q.contains("instagram") || q.contains("इंस्टाग्राम"))
+                && (q.contains("खोल") || q.contains("open"))) {
             openApp("com.instagram.android", "Instagram", "https://www.instagram.com/");
             return true;
         }
@@ -691,6 +718,22 @@ private Runnable listeningRestart;
             return;
         }
         if (handleSocialCommand(raw, q)) return;
+
+        if ((q.contains("ईमेल लिखो") || q.contains("email draft") || q.contains("नोट लिखो")
+                || q.contains("message draft") || q.contains("संदेश तैयार करो"))
+                && !q.contains("whatsapp") && !q.contains("व्हाट्सएप")) {
+            String draft = raw.replaceFirst("(?i).*?(ईमेल लिखो|email draft|नोट लिखो|message draft|संदेश तैयार करो)\\s*", "").trim();
+            if (draft.isEmpty()) {
+                reply("सर, कृपया बताइए कि ईमेल या नोट में क्या लिखना है।");
+                return;
+            }
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(Intent.EXTRA_TEXT, draft);
+            startActivity(Intent.createChooser(share, "ड्राफ्ट किस ऐप में खोलना है?"));
+            reply("ड्राफ्ट तैयार है। सूची से ऐप चुनें और भेजने या सेव करने से पहले जाँच लें।");
+            return;
+        }
 
         if (q.contains("यूट्यूब")) {
             String term = raw.replaceFirst("यूट्यूब", "")
