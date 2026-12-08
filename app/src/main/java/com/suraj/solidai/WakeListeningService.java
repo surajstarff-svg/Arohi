@@ -108,10 +108,6 @@ public class WakeListeningService extends Service {
         if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent contentIntent = PendingIntent.getActivity(this, 4102, openApp, flags);
 
-        Intent stop = new Intent(this, WakeListeningService.class);
-        stop.setAction(ACTION_STOP);
-        PendingIntent stopIntent = PendingIntent.getService(this, 4103, stop, flags);
-
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
@@ -177,6 +173,18 @@ public class WakeListeningService extends Service {
                         boolean continuousCommands = prefs.getBoolean("continuous_command_mode", false);
                         boolean wake = spoken.contains("jarvis") || spoken.contains("जार्विस")
                                 || spoken.contains("जर्विस") || spoken.contains("हे जार्विस");
+                        boolean sleepCommand = spoken.contains("बंद हो जाओ")
+                                || spoken.contains("सुनना बंद") || spoken.contains("सो जाओ")
+                                || spoken.contains("stop listening") || spoken.contains("go to sleep");
+                        if (backgroundListening && wake && sleepCommand) {
+                            prefs.edit().putBoolean("voice_enabled", false)
+                                    .putBoolean("continuous_command_mode", false).apply();
+                            backgroundListening = false;
+                            stopBackgroundRecognition();
+                            stopForeground(true);
+                            stopSelf();
+                            return;
+                        }
                         // Execute simple screen-scroll gestures directly through the enabled
                         // Accessibility service. Do not open MainActivity for these commands:
                         // doing so would cover WhatsApp and make its screen unavailable to swipe.
