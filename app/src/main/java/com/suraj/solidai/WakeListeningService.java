@@ -218,11 +218,10 @@ public class WakeListeningService extends Service {
         if (!backgroundListening || rawText == null) return;
         String spoken = rawText.trim();
         if (spoken.isEmpty()) return;
-        broadcast(ACTION_TRANSCRIPT, spoken);
-
         String normalized = spoken.toLowerCase(Locale.ROOT);
         if (!commandMode) {
             if (!containsWakeWord(normalized)) return;
+            broadcast(ACTION_TRANSCRIPT, spoken);
             commandMode = true;
             getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
                     .putBoolean("voice_enabled", true)
@@ -236,6 +235,8 @@ public class WakeListeningService extends Service {
             }
             spoken = firstCommand;
             normalized = spoken.toLowerCase(Locale.ROOT);
+        } else {
+            broadcast(ACTION_TRANSCRIPT, spoken);
         }
 
         if (isSleepCommand(normalized)) {
@@ -455,7 +456,7 @@ public class WakeListeningService extends Service {
         if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pending = PendingIntent.getActivity(this, NOTIFICATION_ID, openApp, flags);
         String state = !backgroundListening ? "वॉइस सेवा रुकी हुई है"
-                : (audioEngine != null && audioEngine.isRunning()
+                : (audioEngine != null && audioEngine.isCapturing()
                     ? (commandMode ? "कमांड मोड चालू — अगली बात सुन रहा है"
                         : "“Hey JARVIS” सुन रहा है")
                     : "आवाज़ इंजन तैयार हो रहा है");
