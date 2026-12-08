@@ -865,7 +865,8 @@ private Runnable listeningRestart;
             reply(calculation);
             return;
         }
-        if (handleSocialActionNavigation(raw, q)) return;\n        if (handleSocialCommand(raw, q)) return;
+        if (handleSocialActionNavigation(raw, q)) return;
+        if (handleSocialCommand(raw, q)) return;
 
         if ((q.contains("ईमेल लिखो") || q.contains("email draft") || q.contains("नोट लिखो")
                 || q.contains("message draft") || q.contains("संदेश तैयार करो"))
