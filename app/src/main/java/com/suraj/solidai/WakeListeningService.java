@@ -294,17 +294,25 @@ public class WakeListeningService extends Service {
 
         String gesture = detectSwipeDirection(normalized);
         if (gesture != null) {
-            boolean sent = JarvisAccessibilityService.scrollOrSwipe(gesture);
-            deliverReply(sent ? "स्क्रॉल कमांड भेज दी है।" :
-                    "स्क्रॉल नहीं हो सका। Accessibility अनुमति और सक्रिय स्क्रीन जाँचें।");
+            if (!JarvisAccessibilityService.isConnected()) {
+                deliverReply("फोन स्क्रॉल करने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
+            } else {
+                boolean sent = JarvisAccessibilityService.scrollOrSwipe(gesture);
+                deliverReply(sent ? "स्क्रॉल कमांड भेज दी है।" :
+                        "इस स्क्रीन पर अभी स्क्रॉल नहीं हो सका।");
+            }
             return;
         }
 
         String clickTarget = extractClickTarget(spoken);
         if (clickTarget != null) {
-            boolean sent = JarvisAccessibilityService.clickVisibleText(clickTarget);
-            deliverReply(sent ? clickTarget + " पर टैप कमांड भेज दी है।" :
-                    clickTarget + " नाम का क्लिक करने योग्य विकल्प स्क्रीन पर नहीं मिला।");
+            if (!JarvisAccessibilityService.isConnected()) {
+                deliverReply("स्क्रीन पर बटन दबाने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
+            } else {
+                boolean sent = JarvisAccessibilityService.clickVisibleText(clickTarget);
+                deliverReply(sent ? clickTarget + " पर टैप कर दिया।" :
+                        clickTarget + " नाम का एक स्पष्ट, सुरक्षित बटन स्क्रीन पर नहीं मिला।");
+            }
             return;
         }
 
