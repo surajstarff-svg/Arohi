@@ -388,7 +388,13 @@ public class WakeListeningService extends Service {
     }
 
     private boolean isBluetoothCommand(String text) {
-        return text.contains("bluetooth") || text.contains("ब्लूटूथ");
+        boolean named = text.contains("bluetooth") || text.contains("ब्लूटूथ");
+        boolean action = text.contains("चालू") || text.contains("बंद")
+                || text.contains("सेटिंग") || text.contains("खोल")
+                || text.contains("on") || text.contains("off")
+                || text.contains("enable") || text.contains("disable")
+                || text.contains("open");
+        return named && action;
     }
 
     private void openBluetoothSettings() {
