@@ -259,7 +259,7 @@ public class WakeListeningService extends Service {
 
     private void handleTranscript(String rawText) {
         if (!backgroundListening || rawText == null) return;
-        String spoken = rawText.trim();
+        String spoken = normalizeKnownSpeechTerms(rawText.trim());
         if (spoken.isEmpty()) return;
         String normalized = spoken.toLowerCase(Locale.ROOT);
         if (!commandMode) {
@@ -318,6 +318,27 @@ public class WakeListeningService extends Service {
 
         if (tryOpenApp(spoken)) return;
         answerInBackground(spoken);
+    }
+
+    /**
+     * Correct common Hindi/English ASR spellings for app names before command
+     * routing. This is a lightweight command vocabulary layer, not a claim that
+     * the Whisper acoustic model itself has been retrained.
+     */
+    private String normalizeKnownSpeechTerms(String text) {
+        if (text == null) return "";
+        String value = text;
+        value = value.replaceAll("(?i)\\b(whats\\s*app|what\\s*sapp|wats\\s*app|watsapp|whatsap)\\b", "WhatsApp");
+        value = value.replaceAll("(व्हाट्स\\s*एप|व्हाट्स\\s*ऐप|व्हाट्स\\s*अप|वाट्स\\s*एप|वाट्स\\s*ऐप|वाट्स\\s*अप|वॉट्स\\s*ऐप)", "WhatsApp");
+        value = value.replaceAll("(?i)\\b(insta\\s*gram|instagram)\\b", "Instagram");
+        value = value.replaceAll("(इंस्टा\\s*ग्राम|इंस्टाग्राम)", "Instagram");
+        value = value.replaceAll("(?i)\\b(you\\s*tube|youtube)\\b", "YouTube");
+        value = value.replaceAll("(यू\\s*ट्यूब|यूट्यूब|यु\\s*ट्यूब|युट्यूब)", "YouTube");
+        value = value.replaceAll("(?i)\\b(face\\s*book|facebook)\\b", "Facebook");
+        value = value.replaceAll("(फेस\\s*बुक|फेसबुक)", "Facebook");
+        value = value.replaceAll("(?i)\\b(google\\s*chrome|chrome)\\b", "Chrome");
+        value = value.replaceAll("(गूगल\\s*क्रोम|क्रोम)", "Chrome");
+        return value;
     }
 
     private boolean containsWakeWord(String text) {
