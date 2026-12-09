@@ -281,6 +281,14 @@ public class WakeListeningService extends Service {
             normalized = spoken.toLowerCase(Locale.ROOT);
         }
 
+        // Hindi-first mode: do not send unrelated Latin-script ASR hallucinations
+        // to the AI as if they were the user's actual question.
+        if (!looksLikeHindiOrKnownVoiceCommand(normalized)) {
+            broadcast(ACTION_TRANSCRIPT, spoken);
+            deliverReply("माफ़ कीजिए, आवाज़ साफ़ समझ नहीं आई। कृपया वही बात एक बार फिर बोलिए।");
+            return;
+        }
+
         // Do not turn every VAD/Whisper fragment into an AI question. Background
         // noise can be decoded as a fluent but unrelated sentence (for example,
         // an English phrase while the user spoke a Hindi app command). Only
@@ -491,6 +499,20 @@ public class WakeListeningService extends Service {
         String message = error == null ? "" : error.getMessage();
         if (message == null || message.trim().isEmpty()) return "विवरण उपलब्ध नहीं है";
         return message.length() > 180 ? message.substring(0, 180) : message;
+    }
+
+    private boolean looksLikeHindiOrKnownVoiceCommand(String text) {
+        if (text == null || text.trim().isEmpty()) return false;
+        String value = text.toLowerCase(Locale.ROOT);
+        if (value.matches("(?s).*[\\u0900-\\u097F].*")) return true;
+        String known = " whatsapp youtube instagram facebook chrome jarvis open launch start stop turn on off what who where when why how tell please hello hi volume camera torch bluetooth wifi scroll swipe click tap press read screen time date weather search calculate translate ";
+        String padded = " " + value.replaceAll("[^\\p{L}\\p{N}]+", " ") + " ";
+        if (known.contains(" " + padded.trim() + " ")) return true;
+        if (padded.matches("(?s).*( kya | kaun | kaise | kahan | kab | kyun | kyu | batao | bataiye | samjhao | khol | kholo | kholna | kholiye | chalao | karo | kar | hai | hain | ho | mera | meri | mujhe | tum | aap | naam | bhasha | upar | neeche | band | awaaz | samay | kitna | kitni | kitne | suno | dikhao ).*")) return true;
+        for (String word : known.trim().split(" ")) {
+            if (padded.contains(" " + word + " ")) return true;
+        }
+        return false;
     }
 
     private boolean isLikelyUserRequest(String text) {
