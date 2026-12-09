@@ -282,7 +282,7 @@ public class WakeListeningService extends Service {
             broadcast(ACTION_TRANSCRIPT, spoken);
         }
 
-        if (isSleepCommand(normalized)) {
+        if (JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.SLEEP) {
             commandMode = false;
             getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
                     .putBoolean("voice_enabled", true)
@@ -292,7 +292,7 @@ public class WakeListeningService extends Service {
             return;
         }
 
-        if (isReadScreenCommand(normalized)) {
+        if (JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.READ_SCREEN) {
             if (!JarvisAccessibilityService.isConnected()) {
                 deliverReply("स्क्रीन पढ़ने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
             } else {
@@ -304,12 +304,13 @@ public class WakeListeningService extends Service {
             return;
         }
 
-        if (isBluetoothCommand(normalized)) {
+        if (JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.BLUETOOTH_SETTINGS) {
             openBluetoothSettings();
             return;
         }
 
-        String gesture = detectSwipeDirection(normalized);
+        String gesture = JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.SCROLL
+                ? detectSwipeDirection(normalized) : null;
         if (gesture != null) {
             if (!JarvisAccessibilityService.isConnected()) {
                 deliverReply("फोन स्क्रॉल करने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
@@ -321,7 +322,8 @@ public class WakeListeningService extends Service {
             return;
         }
 
-        String clickTarget = extractClickTarget(spoken);
+        String clickTarget = JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.CLICK
+                ? extractClickTarget(spoken) : null;
         if (clickTarget != null) {
             if (!JarvisAccessibilityService.isConnected()) {
                 deliverReply("स्क्रीन पर बटन दबाने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
@@ -333,7 +335,8 @@ public class WakeListeningService extends Service {
             return;
         }
 
-        if (tryOpenApp(spoken)) return;
+        if (JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.OPEN_APP
+                && tryOpenApp(spoken)) return;
         answerInBackground(spoken);
     }
 
