@@ -420,25 +420,77 @@ public class WakeListeningService extends Service {
         return value.matches("(?s).*(casino|gambling|poker|slots|adult|porn|xxx|vape|cigarette|tobacco|liquor|alcohol|cannabis|marijuana|weed|steroid|जुआ|शराब|नशा|अश्लील|वयस्क).*");
     }
 
+    private String normalizeAppLabel(String value) {
+        String normalized = value == null ? "" : value.toLowerCase(Locale.ROOT);
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            try {
+                normalized = android.icu.text.Transliterator
+                        .getInstance("Devanagari-Latin; Latin-ASCII")
+                        .transliterate(normalized).toLowerCase(Locale.ROOT);
+            } catch (Exception ignored) {}
+        }
+        return normalized.replace('v', 'w').replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
+    private int appNameDistance(String a, String b) {
+        if (Math.abs(a.length() - b.length()) > 2) return 3;
+        int[] previous = new int[b.length() + 1];
+        int[] current = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) previous[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            current[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                current[j] = Math.min(Math.min(current[j - 1] + 1,
+                        previous[j] + 1), previous[j - 1] + cost);
+            }
+            int[] swap = previous; previous = current; current = swap;
+        }
+        return previous[b.length()];
+    }
+
     private boolean openGenericInstalledApp(String target) {
         Intent query = new Intent(Intent.ACTION_MAIN);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> installed = getPackageManager().queryIntentActivities(query, 0);
-        String wanted = target.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+        String wanted = normalizeAppLabel(target);
+        if (wanted.isEmpty()) {
+            deliverReply("कृपया ऐप का नाम बताइए।");
+            return true;
+        }
+
         ResolveInfo best = null;
         int bestScore = 0;
         boolean tie = false;
         for (ResolveInfo info : installed) {
             if (info.activityInfo == null) continue;
+            String packageName = info.activityInfo.packageName;
             String label = info.loadLabel(getPackageManager()).toString();
-            if (isRestrictedAppName(label, info.activityInfo.packageName)) continue;
-            String norm = label.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
-            int score = norm.equals(wanted) ? 100 : (norm.startsWith(wanted) || wanted.startsWith(norm) ? 70 : 0);
-            if (score > bestScore) { best = info; bestScore = score; tie = false; }
-            else if (score > 0 && score == bestScore) tie = true;
+            if (isRestrictedAppName(label, packageName)) continue;
+            String norm = normalizeAppLabel(label);
+            if (norm.isEmpty()) continue;
+
+            int score = 0;
+            if (norm.equals(wanted)) score = 100;
+            else if (norm.startsWith(wanted) || wanted.startsWith(norm)) score = 82;
+            else if (norm.contains(wanted) || wanted.contains(norm)) score = 72;
+            else {
+                int distance = appNameDistance(norm, wanted);
+                if (Math.min(norm.length(), wanted.length()) >= 5 && distance == 1) score = 65;
+                else if (Math.min(norm.length(), wanted.length()) >= 8 && distance == 2) score = 55;
+            }
+
+            if (score > bestScore) {
+                best = info; bestScore = score; tie = false;
+            } else if (score > 0 && score == bestScore && best != null
+                    && !packageName.equals(best.activityInfo.packageName)) {
+                tie = true;
+            }
         }
-        if (best == null || tie) {
-            deliverReply("उस नाम का एक स्पष्ट इंस्टॉल ऐप नहीं मिला। ऐप का सही नाम बताइए।");
+
+        // Refuse ambiguous fuzzy matches rather than launching the wrong app.
+        if (best == null || bestScore < 55 || tie) {
+            deliverReply("उस नाम का ऐप साफ़ तौर पर नहीं पहचान पाया। ऐप का नाम दोबारा बोलें।");
             return true;
         }
         try {
