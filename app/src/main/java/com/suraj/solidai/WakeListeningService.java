@@ -217,9 +217,8 @@ public class WakeListeningService extends Service {
             }
             @Override public void onError(String message) {
                 String visible = message == null || message.trim().isEmpty()
-                        ? "JARVIS शुरू नहीं हो पाया।" : "शुरू होने में रुकावट: " + message;
-                latestReply = visible;
-                broadcast(ACTION_STATUS, visible);
+                        ? "JARVIS शुरू नहीं हो पाया।" : message;
+                reportError("JAR-001", "VOICE_ENGINE", visible, "");
                 updateNotification(false);
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED) {
@@ -285,7 +284,11 @@ public class WakeListeningService extends Service {
         // an English phrase while the user spoke a Hindi app command). Only
         // forward a transcript after it resembles a supported command or request.
         if (!isLikelyUserRequest(normalized)) {
-            deliverReply("बात साफ़ नहीं समझ पाया। कृपया कमांड या सवाल दोबारा बोलें।");
+            if (looksLikeUnimplementedFeature(normalized)) {
+                reportError("JAR-404", "COMMAND_ROUTER", "इस कमांड का फीचर/कमांड कोड अभी ऐप में लागू नहीं है।", spoken);
+            } else {
+                reportError("JAR-002", "SPEECH_RECOGNITION", "पहचाने गए शब्द स्पष्ट या पूरे नहीं हैं।", spoken);
+            }
             return;
         }
         broadcast(ACTION_TRANSCRIPT, spoken);
@@ -302,12 +305,11 @@ public class WakeListeningService extends Service {
 
         if (JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.READ_SCREEN) {
             if (!JarvisAccessibilityService.isConnected()) {
-                deliverReply("स्क्रीन पढ़ने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
+                reportError("JAR-009", "ACCESSIBILITY", "स्क्रीन पढ़ने की Accessibility अनुमति बंद है।", spoken);
             } else {
                 String visibleText = JarvisAccessibilityService.readVisibleScreenText();
-                deliverReply(visibleText.isEmpty()
-                        ? "इस स्क्रीन से पढ़ने योग्य टेक्स्ट नहीं मिला।"
-                        : "स्क्रीन पर लिखा है: " + visibleText);
+                if (visibleText.isEmpty()) reportError("JAR-011", "READ_SCREEN", "इस स्क्रीन से पढ़ने योग्य टेक्स्ट नहीं मिला।", spoken);
+                else deliverReply("स्क्रीन पर लिखा है: " + visibleText);
             }
             return;
         }
@@ -321,11 +323,11 @@ public class WakeListeningService extends Service {
                 ? detectSwipeDirection(normalized) : null;
         if (gesture != null) {
             if (!JarvisAccessibilityService.isConnected()) {
-                deliverReply("फोन स्क्रॉल करने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
+                reportError("JAR-009", "ACCESSIBILITY", "फोन स्क्रॉल करने की Accessibility अनुमति बंद है।", spoken);
             } else {
                 boolean sent = JarvisAccessibilityService.scrollOrSwipe(gesture);
-                deliverReply(sent ? "स्क्रॉल कमांड भेज दी है।" :
-                        "इस स्क्रीन पर अभी स्क्रॉल नहीं हो सका।");
+                if (sent) deliverReply("स्क्रॉल कमांड भेज दी है।");
+                else reportError("JAR-011", "SCROLL", "इस स्क्रीन पर स्क्रॉल क्रिया पूरी नहीं हुई।", spoken);
             }
             return;
         }
@@ -334,11 +336,11 @@ public class WakeListeningService extends Service {
                 ? extractClickTarget(spoken) : null;
         if (clickTarget != null) {
             if (!JarvisAccessibilityService.isConnected()) {
-                deliverReply("स्क्रीन पर बटन दबाने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
+                reportError("JAR-009", "ACCESSIBILITY", "स्क्रीन पर टैप करने की Accessibility अनुमति बंद है।", spoken);
             } else {
                 boolean sent = JarvisAccessibilityService.clickVisibleText(clickTarget);
-                deliverReply(sent ? clickTarget + " पर टैप कर दिया।" :
-                        clickTarget + " नाम का एक स्पष्ट, सुरक्षित बटन स्क्रीन पर नहीं मिला।");
+                if (sent) deliverReply(clickTarget + " पर टैप कर दिया।");
+                else reportError("JAR-011", "CLICK", "माँगा गया स्पष्ट और सुरक्षित बटन स्क्रीन पर नहीं मिला।", spoken);
             }
             return;
         }
@@ -432,7 +434,7 @@ public class WakeListeningService extends Service {
             startActivity(settings);
             deliverReply("Bluetooth की सिस्टम सेटिंग खोल रहा हूँ। सुरक्षा के कारण इसे यहाँ से खुद चालू या बंद नहीं कर सकता; आप स्विच दबा सकते हैं।");
         } catch (Exception error) {
-            deliverReply("Bluetooth सेटिंग अभी नहीं खुल सकी।");
+            reportError("JAR-011", "BLUETOOTH_SETTINGS", "Android Bluetooth सेटिंग स्क्रीन नहीं खुल सकी।", "");
         }
     }
 
@@ -524,7 +526,7 @@ public class WakeListeningService extends Service {
                 // Try the next installed variant, e.g. WhatsApp Messenger/Business.
             }
         }
-        deliverReply(appName + " इस फोन में इंस्टॉल नहीं मिला।");
+        reportError("JAR-004", "APP_LAUNCH", appName + " इस फोन में इंस्टॉल नहीं मिला।", spoken);
         return true;
     }
 
@@ -568,7 +570,7 @@ public class WakeListeningService extends Service {
         List<ResolveInfo> installed = getPackageManager().queryIntentActivities(query, 0);
         String wanted = normalizeAppLabel(target);
         if (wanted.isEmpty()) {
-            deliverReply("कृपया ऐप का नाम बताइए।");
+            reportError("JAR-002", "APP_LAUNCH", "ऐप का नाम खाली या पहचानने योग्य नहीं था।", target);
             return true;
         }
 
@@ -603,7 +605,7 @@ public class WakeListeningService extends Service {
 
         // Refuse ambiguous fuzzy matches rather than launching the wrong app.
         if (best == null || bestScore < 55 || tie) {
-            deliverReply("उस नाम का ऐप साफ़ तौर पर नहीं पहचान पाया। ऐप का नाम दोबारा बोलें।");
+            reportError("JAR-004", "APP_LAUNCH", "इस नाम से कोई एक स्पष्ट इंस्टॉल किया हुआ ऐप नहीं मिला।", target);
             return true;
         }
         try {
@@ -614,9 +616,52 @@ public class WakeListeningService extends Service {
             startActivity(launch);
             deliverReply(best.loadLabel(getPackageManager()).toString() + " खोल रहा हूँ।");
         } catch (Exception e) {
-            deliverReply("यह ऐप अभी नहीं खुल सका।");
+            reportError("JAR-005", "APP_LAUNCH", "Android ने ऐप लॉन्च करने की अनुमति/सफलता नहीं दी।", target);
         }
         return true;
+    }
+
+    /**
+     * Store a compact, shareable diagnostic record. Never store API keys, audio,
+     * contacts, or other private device data in this report.
+     */
+    private void reportError(String code, String stage, String reason, String transcript) {
+        String safeReason = reason == null || reason.trim().isEmpty()
+                ? "कारण उपलब्ध नहीं है।" : reason.trim();
+        String safeTranscript = transcript == null ? "" : transcript.trim();
+        String report;
+        try {
+            JSONObject data = new JSONObject();
+            data.put("code", code);
+            data.put("stage", stage);
+            data.put("reason", safeReason);
+            data.put("recognized_command", safeTranscript);
+            data.put("time", System.currentTimeMillis());
+            report = data.toString();
+            getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
+                    .putString("jarvis_last_error_code", code)
+                    .putString("jarvis_last_error_report", report)
+                    .apply();
+        } catch (Exception ignored) {
+            report = code + " | " + stage + " | " + safeReason;
+        }
+        String message = "माफ़ कीजिए बॉस। मैं यह काम पूरा नहीं कर पाया। Error Code: "
+                + code + "। कारण: " + safeReason
+                + (safeTranscript.isEmpty() ? "" : " पहचाना गया कमांड: " + safeTranscript)
+                + "। यह कोड मुझे बताइए।";
+        latestReply = message;
+        broadcast(ACTION_REPLY, message);
+        updateNotification(false);
+        if (ttsReady && backgroundTts != null) {
+            String id = "jarvis_error_" + System.currentTimeMillis();
+            backgroundTts.speak(message, TextToSpeech.QUEUE_FLUSH, null, id);
+        }
+    }
+
+    private boolean looksLikeUnimplementedFeature(String text) {
+        if (text == null) return false;
+        String value = text.toLowerCase(Locale.ROOT);
+        return value.matches("(?s).*(टॉर्च|फ्लैशलाइट|flashlight|torch|वाई.?फाई|wi.?fi|वॉल्यूम|volume|आवाज़ कम|आवाज कम|आवाज़ बढ़|आवाज बढ़|कैमरा|camera|फोटो|photo|वीडियो|video|रिकॉर्डिंग|recording|अलार्म|alarm|रिमाइंडर|reminder|कॉल करो|फोन करो|call|मैसेज|message|संदेश|व्हाट्सएप पर भेज|send.*whatsapp).*");
     }
 
     private void deliverReply(String message) {
