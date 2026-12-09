@@ -14,6 +14,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
  @Override public void onAccessibilityEvent(AccessibilityEvent event){}
  @Override public void onInterrupt(){instance=null;}
  @Override public void onDestroy(){if(instance==this)instance=null;super.onDestroy();}
+ public static boolean isConnected(){return instance!=null;}
  public static boolean clickVisibleText(String target){
   JarvisAccessibilityService s=instance;if(s==null||target==null||target.trim().isEmpty())return false;
   String wanted=normal(target);if(wanted.isEmpty()||isSensitiveAction(wanted))return false;
