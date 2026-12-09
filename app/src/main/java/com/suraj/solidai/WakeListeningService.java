@@ -285,9 +285,13 @@ public class WakeListeningService extends Service {
         // forward a transcript after it resembles a supported command or request.
         if (!isLikelyUserRequest(normalized)) {
             if (looksLikeUnimplementedFeature(normalized)) {
-                reportError("JAR-404", "COMMAND_ROUTER", "इस कमांड का फीचर/कमांड कोड अभी ऐप में लागू नहीं है।", spoken);
+                reportError("JAR-404", "COMMAND_ROUTER", "इस फोन-कंट्रोल फीचर का कोड अभी ऐप में लागू नहीं है।", spoken);
             } else {
-                reportError("JAR-002", "SPEECH_RECOGNITION", "पहचाने गए शब्द स्पष्ट या पूरे नहीं हैं।", spoken);
+                // Do not reject a non-empty recognized utterance just because it
+                // is not in the small Hindi/English keyword list. Send ordinary
+                // questions and unfamiliar phrasing to the AI fallback.
+                broadcast(ACTION_TRANSCRIPT, spoken);
+                answerInBackground(spoken);
             }
             return;
         }
