@@ -92,7 +92,7 @@ public final class ContinuousAudioEngine {
                 OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
                 whisper.setEncoder(encoder.getAbsolutePath());
                 whisper.setDecoder(decoder.getAbsolutePath());
-                whisper.setLanguage(""); // empty means automatic language detection
+                whisper.setLanguage("hi"); // Force Hindi decoding to avoid wrong language auto-detection.
                 whisper.setTask("transcribe");
 
                 OfflineModelConfig model = new OfflineModelConfig();
@@ -343,11 +343,8 @@ public final class ContinuousAudioEngine {
         OfflineStream stream = null;
         try {
             stream = current.createStream();
-            // JARVIS is intended for Hindi, English and Hinglish commands.
-            // Keep Whisper's automatic detection, but limit language selection
-            // to these two supported spoken languages so short app names are
-            // less likely to be classified as an unrelated language.
-            stream.setOption("language_candidates", "hi,en");
+            // Use the fixed Hindi decoding language configured above. Per-utterance
+            // auto-detection was misclassifying short Hindi/Hinglish commands.
             stream.acceptWaveform(speech, SAMPLE_RATE);
             current.decode(stream);
             String text = current.getResult(stream).getText();
