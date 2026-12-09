@@ -278,9 +278,17 @@ public class WakeListeningService extends Service {
             }
             spoken = firstCommand;
             normalized = spoken.toLowerCase(Locale.ROOT);
-        } else {
-            broadcast(ACTION_TRANSCRIPT, spoken);
         }
+
+        // Do not turn every VAD/Whisper fragment into an AI question. Background
+        // noise can be decoded as a fluent but unrelated sentence (for example,
+        // an English phrase while the user spoke a Hindi app command). Only
+        // forward a transcript after it resembles a supported command or request.
+        if (!isLikelyUserRequest(normalized)) {
+            deliverReply("बात साफ़ नहीं समझ पाया। कृपया कमांड या सवाल दोबारा बोलें।");
+            return;
+        }
+        broadcast(ACTION_TRANSCRIPT, spoken);
 
         if (JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.SLEEP) {
             commandMode = false;
@@ -339,6 +347,22 @@ public class WakeListeningService extends Service {
         if ((JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.OPEN_APP
                 || looksLikeAppLaunch) && tryOpenApp(spoken)) return;
         answerInBackground(spoken);
+    }
+
+    private boolean isLikelyUserRequest(String text) {
+        if (text == null) return false;
+        String value = text.trim().toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) return false;
+
+        // Known direct phone-control verbs and common short greetings.
+        if (value.matches("(?s).*(खोल|ओपन|open|launch|start|run|चलाओ|चला\\s*दो|चालू|शुरू|स्टार्ट|बंद हो|सो जाओ|स्क्रीन पढ़|स्क्रीन पढ़|ब्लूटूथ|क्लिक|दबाओ|स्क्रॉल|स्वाइप).*")) return true;
+        if (value.matches("(?s).*(नमस्ते|नमस्कार|हैलो|हेलो|hello|hi jarvis|hey jarvis|कैसे हो|how are you).*")) return true;
+
+        // Only send likely questions/requests to the general AI endpoint.
+        // This rejects fluent ASR hallucinations that are not user requests.
+        return value.matches("(?s).*(क्या|क्यों|कैसे|कहाँ|कहां|कब|कौन|किसने|कितना|कितनी|कितने|बताओ|बताइए|समझाओ|समझाइए|खोजो|ढूँढो|ढूंढो|सर्च|गणना|जोड़ो|घटाओ|अनुवाद|मतलब|जानकारी|समाचार|मौसम|समय|तारीख|कौन सा|कौनसी|कौन-सा|मुझे बताओ|मुझे समझाओ|कर सकते हो|कर दो|करना है|चाहिए).*")
+                || value.matches("(?s).*(\\b(what|who|where|when|why|how|which|whose|whom|tell me|explain|search|find|look up|calculate|translate|summarize|please|can you|could you|show me|open|launch|start|hello|hi)\\b).*")
+                || value.endsWith("?") || value.endsWith("?");
     }
 
     /**
