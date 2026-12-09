@@ -292,6 +292,23 @@ public class WakeListeningService extends Service {
             return;
         }
 
+        if (isReadScreenCommand(normalized)) {
+            if (!JarvisAccessibilityService.isConnected()) {
+                deliverReply("स्क्रीन पढ़ने के लिए Android Settings में JARVIS की Accessibility अनुमति चालू करें।");
+            } else {
+                String visibleText = JarvisAccessibilityService.readVisibleScreenText();
+                deliverReply(visibleText.isEmpty()
+                        ? "इस स्क्रीन से पढ़ने योग्य टेक्स्ट नहीं मिला।"
+                        : "स्क्रीन पर लिखा है: " + visibleText);
+            }
+            return;
+        }
+
+        if (isBluetoothCommand(normalized)) {
+            openBluetoothSettings();
+            return;
+        }
+
         String gesture = detectSwipeDirection(normalized);
         if (gesture != null) {
             if (!JarvisAccessibilityService.isConnected()) {
@@ -359,6 +376,30 @@ public class WakeListeningService extends Service {
                 || text.contains("सुनना बंद") || text.contains("सो जाओ")
                 || text.contains("stop listening") || text.contains("go to sleep")
                 || text.equals("sleep") || text.equals("stop");
+    }
+
+
+    private boolean isReadScreenCommand(String text) {
+        return text.contains("स्क्रीन पढ़") || text.contains("स्क्रीन पढ़")
+                || text.contains("यहां क्या लिखा") || text.contains("यहाँ क्या लिखा")
+                || text.contains("यह क्या लिखा") || text.contains("लिखा हुआ पढ़")
+                || text.contains("read screen") || text.contains("read this screen")
+                || text.contains("what is written here");
+    }
+
+    private boolean isBluetoothCommand(String text) {
+        return text.contains("bluetooth") || text.contains("ब्लूटूथ");
+    }
+
+    private void openBluetoothSettings() {
+        try {
+            Intent settings = new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS);
+            settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(settings);
+            deliverReply("Bluetooth की सिस्टम सेटिंग खोल रहा हूँ। सुरक्षा के कारण इसे यहाँ से खुद चालू या बंद नहीं कर सकता; आप स्विच दबा सकते हैं।");
+        } catch (Exception error) {
+            deliverReply("Bluetooth सेटिंग अभी नहीं खुल सकी।");
+        }
     }
 
     private String detectSwipeDirection(String spoken) {
