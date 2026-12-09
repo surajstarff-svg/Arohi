@@ -39,8 +39,9 @@ final class JarvisIntentClassifier {
         }
 
         boolean bluetooth = has(text, "bluetooth", "ब्लूटूथ", "ब्लू टूथ");
-        boolean bluetoothAction = has(text, "चालू", "ऑन", "on", "बंद", "ऑफ", "off",
-                "सेटिंग", "खोल", "ओपन", "open", "enable", "disable", "turn");
+        boolean bluetoothAction = has(text, "चालू", "ऑन", "बंद", "ऑफ",
+                "सेटिंग", "खोल", "ओपन")
+                || hasEnglishWord(text, "on", "off", "open", "enable", "disable", "turn");
         if (bluetooth && bluetoothAction) return Intent.BLUETOOTH_SETTINGS;
 
         boolean scrollVerb = has(text, "स्क्रॉल", "स्क्रोल", "स्वाइप", "scroll", "swipe",
@@ -61,6 +62,16 @@ final class JarvisIntentClassifier {
     private static boolean has(String text, String... terms) {
         for (String term : terms) {
             if (text.contains(term)) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasEnglishWord(String text, String... terms) {
+        for (String term : terms) {
+            if (java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])"
+                    + java.util.regex.Pattern.quote(term)
+                    + "(?![\\p{L}\\p{N}])")
+                    .matcher(text).find()) return true;
         }
         return false;
     }
