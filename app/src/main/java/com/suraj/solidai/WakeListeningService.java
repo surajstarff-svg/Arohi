@@ -335,8 +335,9 @@ public class WakeListeningService extends Service {
             return;
         }
 
-        if (JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.OPEN_APP
-                && tryOpenApp(spoken)) return;
+        boolean looksLikeAppLaunch = normalized.matches("(?s).*(खोल|ओपन|open|launch|start|run|चलाओ|चला\\s*दो|चालू|शुरू|स्टार्ट).*");
+        if ((JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.OPEN_APP
+                || looksLikeAppLaunch) && tryOpenApp(spoken)) return;
         answerInBackground(spoken);
     }
 
@@ -618,7 +619,7 @@ public class WakeListeningService extends Service {
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
                 JSONObject payload = new JSONObject();
-                payload.put("message", "आप JARVIS हैं। उपयोगकर्ता के सवाल का सीधा, संक्षिप्त और हिंदी-प्रथम जवाब दें: " + question);
+                payload.put("message", "आपका एकमात्र नाम JARVIS है। कभी भी Arohi, Arohi Manager या Solid AI नाम न बताएं। अपना परिचय केवल JARVIS के रूप में दें। उपयोगकर्ता को सम्मान से बॉस या सर कहें। सवाल का सीधा, संक्षिप्त और हिंदी-प्रथम जवाब दें: " + question);
                 try (OutputStream output = connection.getOutputStream()) {
                     output.write(payload.toString().getBytes("UTF-8"));
                 }
