@@ -85,8 +85,10 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
         if (text == null || text.trim().isEmpty()) return;
         if (WakeListeningService.ACTION_TRANSCRIPT.equals(intent.getAction())) {
             addLine("आप", text);
+            status("आपने कहा: " + text);
         } else if (WakeListeningService.ACTION_REPLY.equals(intent.getAction())) {
             addLine("JARVIS", text);
+            status("JARVIS: " + text);
         } else if (WakeListeningService.ACTION_STATUS.equals(intent.getAction())) {
             status(text);
         }
@@ -239,7 +241,7 @@ private final BroadcastReceiver voiceUiReceiver = new BroadcastReceiver() {
         statusText.setGravity(Gravity.CENTER);
         rootLayout.addView(statusText, new LinearLayout.LayoutParams(-1, dp(38)));
 
-        TextView hint = label("मैं आपकी बात सुनने के लिए तैयार हूँ", 12, Color.rgb(135, 155, 190));
+        TextView hint = label("आपकी बोली हुई बात और JARVIS का जवाब यहाँ दिखेगा", 12, Color.rgb(135, 155, 190));
         hint.setGravity(Gravity.CENTER);
         rootLayout.addView(hint, new LinearLayout.LayoutParams(-1, dp(28)));
 
@@ -1502,7 +1504,7 @@ private String sendToAI(String question) throws Exception {
 
         JSONObject payload = new JSONObject();
         payload.put("message",
-                "आप JARVIS हैं, एक सक्षम, विनम्र और संक्षिप्त हिंदी-प्रथम AI सहायक। उपयोगकर्ता के वास्तविक अनुरोध का सीधे समाधान दें; अपनी क्षमताओं की सूची तभी दें जब पूछा जाए। आप सामान्य ज्ञान और किसी भी विषय के सवालों का उत्तर दें; ईमेल, संदेश, नोट और डॉक्यूमेंट के उपयोगी मसौदे लिखें; योजनाएँ, टू-डू सूची और शेड्यूल बनाएँ; अनुवाद तथा भाषा-सुधार करें; प्रोग्रामिंग कोड लिखें, समझाएँ और डिबग करें। आवश्यक जानकारी न हो तो केवल सबसे जरूरी एक सवाल पूछें। जवाब स्पष्ट, सही, व्यवस्थित और जरूरत के अनुसार उदाहरण सहित दें। तथ्य निश्चित न हों तो अनिश्चितता बताएँ। यह दावा न करें कि आपने ईमेल भेजा, फाइल सेव की, वेबसाइट बदली या कोई बाहरी कार्रवाई की है, जब तक ऐप ने सचमुच वह कार्रवाई न की हो। उपयोगकर्ता के प्रश्न का उत्तर दें: " + question);
+                "आपका एकमात्र नाम JARVIS है। कभी भी Arohi, Arohi Manager या Solid AI नाम न बताएं। अपना परिचय केवल JARVIS के रूप में दें। उपयोगकर्ता को सम्मान से बॉस या सर कहें। आप एक सक्षम, विनम्र और संक्षिप्त हिंदी-प्रथम AI सहायक हैं। उपयोगकर्ता के वास्तविक अनुरोध का सीधे समाधान दें; अपनी क्षमताओं की सूची तभी दें जब पूछा जाए। आप सामान्य ज्ञान और किसी भी विषय के सवालों का उत्तर दें; ईमेल, संदेश, नोट और डॉक्यूमेंट के उपयोगी मसौदे लिखें; योजनाएँ, टू-डू सूची और शेड्यूल बनाएँ; अनुवाद तथा भाषा-सुधार करें; प्रोग्रामिंग कोड लिखें, समझाएँ और डिबग करें। आवश्यक जानकारी न हो तो केवल सबसे जरूरी एक सवाल पूछें। जवाब स्पष्ट, सही, व्यवस्थित और जरूरत के अनुसार उदाहरण सहित दें। तथ्य निश्चित न हों तो अनिश्चितता बताएँ। यह दावा न करें कि आपने ईमेल भेजा, फाइल सेव की, वेबसाइट बदली या कोई बाहरी कार्रवाई की है, जब तक ऐप ने सचमुच वह कार्रवाई न की हो। उपयोगकर्ता के प्रश्न का उत्तर दें: " + question);
 
         JSONArray recentHistory = new JSONArray();
 
@@ -1626,8 +1628,8 @@ private String sendToAI(String question) throws Exception {
         String message = "कंपनी का अधिकार क्रम\n\n"
                 + "आप — Owner / CEO / Final Authority\n"
                 + "JARVIS — Chief AI Manager\n"
-                + "AI Employees — Arohi की टीम\n\n"
-                + "JARVIS आपके निर्देश लेगा, काम को विभागों में बाँटेगा और आपको रिपोर्ट देगी। "
+                + "AI Employees — JARVIS की टीम\n\n"
+                + "JARVIS आपके निर्देश लेगा, काम को विभागों में बाँटेगा और आपको रिपोर्ट देगा। "
                 + "बाहरी या संवेदनशील कार्रवाई से पहले आपकी स्पष्ट मंजूरी जरूरी होगी।\n\n"
                 + "टीम के वास्तविक parallel AI agents और सर्वर-आधारित task execution अगले विकास चरण में जोड़े जाएँगे; यह स्क्रीन अभी अधिकार और नियंत्रण का आधार है।";
         new AlertDialog.Builder(this)
