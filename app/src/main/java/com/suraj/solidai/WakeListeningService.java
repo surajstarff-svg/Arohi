@@ -159,7 +159,7 @@ public class WakeListeningService extends Service {
                 backgroundListening = false;
                 stopAudioEngine();
                 releaseCpuWakeLock();
-                updateNotification(false);
+                reportError("JAR-006", "MIC_PERMISSION", "माइक्रोफोन अनुमति बंद है। Android Settings में JARVIS को माइक्रोफोन अनुमति दें।", "");
                 return START_NOT_STICKY;
             }
             backgroundListening = true;
@@ -678,7 +678,9 @@ public class WakeListeningService extends Service {
         latestReply = "JARVIS जवाब तैयार कर रहा है…";
         updateNotification(true);
         answerExecutor.execute(() -> {
-            String answer;
+            String answer = "";
+            String failureCode = null;
+            String failureReason = "";
             HttpURLConnection connection = null;
             try {
                 connection = (HttpURLConnection) new URL(AI_API_URL).openConnection();
@@ -692,10 +694,10 @@ public class WakeListeningService extends Service {
                 try (OutputStream output = connection.getOutputStream()) {
                     output.write(payload.toString().getBytes("UTF-8"));
                 }
-                int code = connection.getResponseCode();
-                InputStream stream = code >= 200 && code < 300
+                int httpCode = connection.getResponseCode();
+                InputStream stream = httpCode >= 200 && httpCode < 300
                         ? connection.getInputStream() : connection.getErrorStream();
-                if (stream == null) throw new Exception("सर्वर से जवाब नहीं मिला");
+                if (stream == null) throw new Exception("सर्वर से जवाब नहीं मिला (HTTP " + httpCode + ")");
                 StringBuilder response = new StringBuilder();
                 try (BufferedReader reader = new BufferedReader(
                         new InputStreamReader(stream, "UTF-8"))) {
@@ -703,17 +705,36 @@ public class WakeListeningService extends Service {
                     while ((line = reader.readLine()) != null) response.append(line);
                 }
                 JSONObject result = new JSONObject(response.toString());
-                answer = code >= 200 && code < 300 && result.optBoolean("ok", false)
-                        ? result.optString("reply", "").trim()
-                        : "अभी जवाब नहीं मिल पाया। इंटरनेट या AI सर्वर जाँचें।";
-                if (answer.isEmpty()) answer = "मुझे अभी कोई जवाब नहीं मिला।";
+                if (httpCode >= 200 && httpCode < 300 && result.optBoolean("ok", false)) {
+                    answer = result.optString("reply", "").trim();
+                    if (answer.isEmpty()) {
+                        failureCode = "JAR-008";
+                        failureReason = "AI सर्वर ने खाली जवाब भेजा।";
+                    }
+                } else {
+                    failureCode = "JAR-008";
+                    failureReason = "AI सर्वर ने सफल जवाब नहीं दिया (HTTP " + httpCode + ")।";
+                }
             } catch (Exception error) {
-                answer = "अभी AI से जवाब नहीं मिल पाया। इंटरनेट कनेक्शन जाँचें।";
+                failureCode = "JAR-007";
+                String detail = error.getMessage() == null
+                        ? error.getClass().getSimpleName() : error.getMessage();
+                failureReason = "AI सर्वर से कनेक्शन नहीं बन पाया: " + detail;
             } finally {
                 if (connection != null) connection.disconnect();
             }
             final String finalAnswer = answer;
-            handler.post(() -> deliverReply(finalAnswer));
+            final String finalFailureCode = failureCode;
+            final String finalFailureReason = failureReason;
+            handler.post(() -> {
+                if (finalFailureCode != null) {
+                    reportError(finalFailureCode,
+                            finalFailureCode.equals("JAR-008") ? "AI_SERVER" : "NETWORK",
+                            finalFailureReason, question);
+                } else {
+                    deliverReply(finalAnswer);
+                }
+            });
         });
     }
 
