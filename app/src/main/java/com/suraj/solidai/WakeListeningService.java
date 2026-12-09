@@ -354,9 +354,16 @@ public class WakeListeningService extends Service {
                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
         java.util.regex.Matcher prefix = java.util.regex.Pattern.compile(
                 "^(?:click|tap|press)\\s+(.+?)$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
-        if (suffix.matches()) return suffix.group(1).trim();
-        if (prefix.matches()) return prefix.group(1).trim();
-        return null;
+        String target = null;
+        if (suffix.matches()) target = suffix.group(1).trim();
+        else if (prefix.matches()) target = prefix.group(1).trim();
+        if (target == null) return null;
+
+        // Strip demonstratives and the generic word "button", retaining the
+        // actual visible label (e.g. "इस Settings बटन पर दबाओ" -> "Settings").
+        target = target.replaceAll("^(?i)(इस|उस|this|that)\\s+", "")
+                .replaceAll("(?i)\\s+(बटन|button)$", "").trim();
+        return target.isEmpty() ? null : target;
     }
 
     private boolean tryOpenApp(String spoken) {
