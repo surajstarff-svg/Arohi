@@ -15,6 +15,32 @@ public class JarvisAccessibilityService extends AccessibilityService {
  @Override public void onInterrupt(){instance=null;}
  @Override public void onDestroy(){if(instance==this)instance=null;super.onDestroy();}
  public static boolean isConnected(){return instance!=null;}
+ public static String readVisibleScreenText(){
+  JarvisAccessibilityService s=instance;if(s==null)return "";
+  AccessibilityNodeInfo root=s.getRootInActiveWindow();if(root==null)return "";
+  java.util.LinkedHashSet<String> lines=new java.util.LinkedHashSet<>();
+  collectVisibleText(root,lines);
+  StringBuilder out=new StringBuilder();
+  for(String line:lines){
+   if(line.isEmpty())continue;
+   if(out.length()>0)out.append(". ");
+   if(out.length()+line.length()>1800)break;
+   out.append(line);
+  }
+  return out.toString().trim();
+ }
+ private static void collectVisibleText(AccessibilityNodeInfo node,java.util.Set<String> out){
+  if(node==null||!node.isVisibleToUser()||out.size()>80)return;
+  CharSequence text=node.getText(),desc=node.getContentDescription();
+  addScreenText(out,text==null?"":text.toString());
+  addScreenText(out,desc==null?"":desc.toString());
+  for(int i=0;i<node.getChildCount()&&out.size()<=80;i++)collectVisibleText(node.getChild(i),out);
+ }
+ private static void addScreenText(java.util.Set<String> out,String value){
+  if(value==null)return;
+  String clean=value.replaceAll("\\s+"," ").trim();
+  if(clean.length()>1&&!clean.matches("[0-9]{1,3}"))out.add(clean);
+ }
  public static boolean clickVisibleText(String target){
   JarvisAccessibilityService s=instance;if(s==null||target==null||target.trim().isEmpty())return false;
   String wanted=normal(target);if(wanted.isEmpty()||isSensitiveAction(wanted))return false;
