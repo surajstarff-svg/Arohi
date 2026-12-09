@@ -3,6 +3,9 @@ package com.suraj.solidai;
 import android.content.Context;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.AutomaticGainControl;
+import android.media.audiofx.NoiseSuppressor;
 import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.Looper;
@@ -57,6 +60,9 @@ public final class ContinuousAudioEngine {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean speaking = new AtomicBoolean(false);
     private volatile AudioRecord recorder;
+    private volatile NoiseSuppressor noiseSuppressor;
+    private volatile AutomaticGainControl automaticGainControl;
+    private volatile AcousticEchoCanceler echoCanceler;
     private volatile Thread audioThread;
     private volatile Vad vad;
     private volatile OfflineRecognizer recognizer;
@@ -253,6 +259,28 @@ public final class ContinuousAudioEngine {
             recorder = null;
             throw new Exception("माइक्रोफोन रिकॉर्डिंग शुरू नहीं हुई");
         }
+        // Use Android's built-in voice processing when the device supports it.
+        // Each effect is optional: unsupported vendor implementations must not
+        // prevent the microphone or recognizer from starting.
+        int sessionId = audio.getAudioSessionId();
+        try {
+            if (NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = NoiseSuppressor.create(sessionId);
+                if (noiseSuppressor != null) noiseSuppressor.setEnabled(true);
+            }
+        } catch (Exception ignored) { noiseSuppressor = null; }
+        try {
+            if (AcousticEchoCanceler.isAvailable()) {
+                echoCanceler = AcousticEchoCanceler.create(sessionId);
+                if (echoCanceler != null) echoCanceler.setEnabled(true);
+            }
+        } catch (Exception ignored) { echoCanceler = null; }
+        try {
+            if (AutomaticGainControl.isAvailable()) {
+                automaticGainControl = AutomaticGainControl.create(sessionId);
+                if (automaticGainControl != null) automaticGainControl.setEnabled(true);
+            }
+        } catch (Exception ignored) { automaticGainControl = null; }
         audioThread = new Thread(this::audioLoop, "Jarvis-AudioRecord");
         audioThread.start();
     }
@@ -366,6 +394,7 @@ public final class ContinuousAudioEngine {
         decodeExecutor.shutdownNow();
         try { decodeExecutor.awaitTermination(2, TimeUnit.SECONDS); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        releaseAudioEffects();
         if (audio != null) {
             try { audio.release(); } catch (Exception ignored) {}
         }
@@ -375,6 +404,15 @@ public final class ContinuousAudioEngine {
         OfflineRecognizer currentRecognizer = recognizer;
         recognizer = null;
         if (currentRecognizer != null) currentRecognizer.release();
+    }
+
+    private void releaseAudioEffects() {
+        try { if (noiseSuppressor != null) noiseSuppressor.release(); } catch (Exception ignored) {}
+        try { if (echoCanceler != null) echoCanceler.release(); } catch (Exception ignored) {}
+        try { if (automaticGainControl != null) automaticGainControl.release(); } catch (Exception ignored) {}
+        noiseSuppressor = null;
+        echoCanceler = null;
+        automaticGainControl = null;
     }
 
     public void shutdown() {
