@@ -348,12 +348,12 @@ public class WakeListeningService extends Service {
     private String normalizeKnownSpeechTerms(String text) {
         if (text == null) return "";
         String value = text;
-        value = value.replaceAll("(?i)\\b(whats\\s*app|what\\s*sapp|wats\\s*app|watsapp|whatsap)\\b", "WhatsApp");
-        value = value.replaceAll("(व्हाट्स\\s*एप|व्हाट्स\\s*ऐप|व्हाट्स\\s*अप|वाट्स\\s*एप|वाट्स\\s*ऐप|वाट्स\\s*अप|वॉट्स\\s*ऐप)", "WhatsApp");
-        value = value.replaceAll("(?i)\\b(insta\\s*gram|instagram)\\b", "Instagram");
-        value = value.replaceAll("(इंस्टा\\s*ग्राम|इंस्टाग्राम)", "Instagram");
-        value = value.replaceAll("(?i)\\b(you\\s*tube|youtube)\\b", "YouTube");
-        value = value.replaceAll("(यू\\s*ट्यूब|यूट्यूब|यु\\s*ट्यूब|युट्यूब)", "YouTube");
+        value = value.replaceAll("(?i)\\b(what'?s\\s*app|whats\\s*app|what\\s*sapp|wats\\s*app|watsapp|whatsap|whatsup|watsup|vatsap)\\b", "WhatsApp");
+        value = value.replaceAll("(व्हाट्स\\s*एप|व्हाट्स\\s*ऐप|व्हाट्स\\s*अप|वाट्स\\s*एप|वाट्स\\s*ऐप|वाट्स\\s*अप|वॉट्स\\s*ऐप|वॉट्सएप|वाट्सएप|वाट्सअप|व्हाटसएप|वाटसएप)", "WhatsApp");
+        value = value.replaceAll("(?i)\\b(insta\\s*gram|instagram|insta\\b)\\b", "Instagram");
+        value = value.replaceAll("(इंस्टा\\s*ग्राम|इंस्टाग्राम|इंस्टा)", "Instagram");
+        value = value.replaceAll("(?i)\\b(you\\s*tube|youtube|youtub)\\b", "YouTube");
+        value = value.replaceAll("(यू\\s*ट्यूब|यूट्यूब|यु\\s*ट्यूब|युट्यूब|यूटुब)", "YouTube");
         value = value.replaceAll("(?i)\\b(face\\s*book|facebook)\\b", "Facebook");
         value = value.replaceAll("(फेस\\s*बुक|फेसबुक)", "Facebook");
         value = value.replaceAll("(?i)\\b(google\\s*chrome|chrome)\\b", "Chrome");
@@ -448,7 +448,9 @@ public class WakeListeningService extends Service {
     private boolean tryOpenApp(String spoken) {
         if (spoken == null || spoken.trim().isEmpty()) return false;
         String q = spoken.toLowerCase(Locale.ROOT);
-        boolean launchRequested = q.matches("(?s).*(खोल|ओपन|open|launch|start|run|चलाओ|चालू|शुरू|स्टार्ट).*");
+        boolean launchRequested = JarvisIntentClassifier.classify(q)
+                == JarvisIntentClassifier.Intent.OPEN_APP
+                || q.matches("(?s).*(खोल|ओपन|open|launch|start|run|चलाओ|चला\\s*दो|चालू|शुरू|स्टार्ट).*");
         if (!launchRequested) return false;
 
         // Match the app name against the complete transcript first. Whisper may
@@ -479,7 +481,7 @@ public class WakeListeningService extends Service {
         if (packages == null) {
             String target = spoken.replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
                     .replaceAll("(?i)\\b(open|launch|start|run|please|app|application)\\b", " ")
-                    .replaceAll("(खोलकर|खोलना|खोल दो|खोलो|खोलिए|ओपन करना|ओपन करो|ओपन कर दो|ओपन|चालू करो|चलाओ|शुरू करो|स्टार्ट करो|लॉन्च करो|लॉन्च|ऐप|एप|को|करो|करें|जरा|प्लीज)", " ")
+                    .replaceAll("(खोलकर|खोलना|खोल दो|खोल दे|खोलो|खोलिए|ओपन करना|ओपन करो|ओपन कर|ओपन कर दो|ओपन कर दे|ओपन|चालू करो|चालू कर|चलाओ|चला दो|चला दे|शुरू करो|स्टार्ट करो|लॉन्च करो|लॉन्च|ऐप|एप|भाई|भैया|जरा|प्लीज|मुझे|मेरे लिए|तू|तुम|को|करो|करें|कर|दे)", " ")
                     .trim();
             return openGenericInstalledApp(target);
         }
