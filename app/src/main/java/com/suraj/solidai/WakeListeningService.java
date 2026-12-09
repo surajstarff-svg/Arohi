@@ -583,12 +583,16 @@ public class WakeListeningService extends Service {
     }
 
     private String detectSwipeDirection(String spoken) {
+        if (spoken == null) return null;
         boolean scroll = spoken.contains("स्वाइप") || spoken.contains("स्क्रॉल")
                 || spoken.contains("स्क्रोल") || spoken.contains("scroll")
-                || spoken.contains("swipe");
+                || spoken.contains("swipe") || spoken.contains("नीचे करो")
+                || spoken.contains("ऊपर करो") || spoken.contains("डाउन")
+                || spoken.contains("अप") || spoken.contains("down")
+                || spoken.contains("up");
         if (!scroll) return null;
-        if (spoken.contains("ऊपर") || spoken.contains("up")) return "up";
-        if (spoken.contains("नीचे") || spoken.contains("down")) return "down";
+        if (spoken.contains("ऊपर") || spoken.contains("up") || spoken.contains("अप")) return "up";
+        if (spoken.contains("नीचे") || spoken.contains("down") || spoken.contains("डाउन")) return "down";
         if (spoken.contains("बाएँ") || spoken.contains("बायें")
                 || spoken.contains("बाएं") || spoken.contains("left")) return "left";
         if (spoken.contains("दाएँ") || spoken.contains("दायें")
