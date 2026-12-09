@@ -92,8 +92,10 @@ public final class ContinuousAudioEngine {
                 OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
                 whisper.setEncoder(encoder.getAbsolutePath());
                 whisper.setDecoder(decoder.getAbsolutePath());
-                whisper.setLanguage("hi"); // Force Hindi decoding to avoid wrong language auto-detection.
+                whisper.setLanguage("hi"); // Keep Hindi as the recognition language.
                 whisper.setTask("transcribe");
+                // Shorter end padding helps avoid stray decoded words on short commands.
+                whisper.setTailPaddings(300);
 
                 OfflineModelConfig model = new OfflineModelConfig();
                 model.setWhisper(whisper);
@@ -111,8 +113,9 @@ public final class ContinuousAudioEngine {
                 SileroVadModelConfig silero = new SileroVadModelConfig();
                 silero.setModel(vadFile.getAbsolutePath());
                 silero.setThreshold(0.48f);
-                silero.setMinSilenceDuration(0.45f);
-                silero.setMinSpeechDuration(0.25f);
+                // Keep short pauses inside one spoken app command together.
+                silero.setMinSilenceDuration(0.60f);
+                silero.setMinSpeechDuration(0.32f);
                 silero.setWindowSize(WINDOW_SIZE);
 
                 VadModelConfig vadConfig = new VadModelConfig();
