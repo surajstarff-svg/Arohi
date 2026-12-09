@@ -360,30 +360,44 @@ public class WakeListeningService extends Service {
     }
 
     private boolean tryOpenApp(String spoken) {
+        if (spoken == null || spoken.trim().isEmpty()) return false;
         String q = spoken.toLowerCase(Locale.ROOT);
-        if (!q.matches("(?s).*(खोल|ओपन|open|launch|start|चलाओ|चालू करो|लॉन्च).*")) return false;
-        String target = spoken.replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
-                .replaceAll("(?i)\\b(open|launch|start|please|app|application)\\b", " ")
-                .replaceAll("(खोल दो|खोलो|खोलिए|ओपन करो|ओपन कर दो|ओपन|चालू करो|चलाओ|लॉन्च करो|लॉन्च|ऐप|एप|को|करो|करें)", " ")
-                .trim();
-        String normalized = target.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
-        String[] packages;
-        String appName;
-        if (normalized.contains("whatsapp") || normalized.contains("व्हाट्सएप")
-                || normalized.contains("व्हाट्सअप") || normalized.contains("वाट्सएप")) {
-            packages = new String[]{"com.whatsapp", "com.whatsapp.w4b"}; appName = "WhatsApp";
-        } else if (normalized.contains("instagram") || normalized.contains("इंस्टाग्राम")) {
-            packages = new String[]{"com.instagram.android"}; appName = "Instagram";
-        } else if (normalized.contains("youtube") || normalized.contains("यूट्यूब")
-                || normalized.contains("युट्यूब")) {
-            packages = new String[]{"com.google.android.youtube"}; appName = "YouTube";
-        } else if (normalized.contains("facebook") || normalized.contains("फेसबुक")) {
-            packages = new String[]{"com.facebook.katana"}; appName = "Facebook";
-        } else if (normalized.contains("chrome") || normalized.contains("क्रोम")) {
-            packages = new String[]{"com.android.chrome"}; appName = "Chrome";
-        } else {
+        boolean launchRequested = q.matches("(?s).*(खोल|ओपन|open|launch|start|run|चलाओ|चालू|शुरू|स्टार्ट).*");
+        if (!launchRequested) return false;
+
+        // Match the app name against the complete transcript first. Whisper may
+        // preserve extra words such as "ऐप", "कर दो" or mixed Hindi/English.
+        String compact = q.replaceAll("[^\\p{L}\\p{N}]", "");
+        String[] packages = null;
+        String appName = null;
+        if (compact.contains("whatsapp") || compact.contains("whats app")
+                || compact.contains("व्हाट्सएप") || compact.contains("व्हाट्सऐप")
+                || compact.contains("व्हाट्सअप") || compact.contains("वाट्सएप")) {
+            packages = new String[]{"com.whatsapp", "com.whatsapp.w4b"};
+            appName = "WhatsApp";
+        } else if (compact.contains("instagram") || compact.contains("इंस्टाग्राम")) {
+            packages = new String[]{"com.instagram.android"};
+            appName = "Instagram";
+        } else if (compact.contains("youtube") || compact.contains("यूट्यूब")
+                || compact.contains("युट्यूब")) {
+            packages = new String[]{"com.google.android.youtube"};
+            appName = "YouTube";
+        } else if (compact.contains("facebook") || compact.contains("फेसबुक")) {
+            packages = new String[]{"com.facebook.katana"};
+            appName = "Facebook";
+        } else if (compact.contains("chrome") || compact.contains("क्रोम")) {
+            packages = new String[]{"com.android.chrome"};
+            appName = "Chrome";
+        }
+
+        if (packages == null) {
+            String target = spoken.replaceAll("(?i)hey\\s+jarvis|jarvis", " ")
+                    .replaceAll("(?i)\\b(open|launch|start|run|please|app|application)\\b", " ")
+                    .replaceAll("(खोलकर|खोलना|खोल दो|खोलो|खोलिए|ओपन करना|ओपन करो|ओपन कर दो|ओपन|चालू करो|चलाओ|शुरू करो|स्टार्ट करो|लॉन्च करो|लॉन्च|ऐप|एप|को|करो|करें|जरा|प्लीज)", " ")
+                    .trim();
             return openGenericInstalledApp(target);
         }
+
         for (String packageName : packages) {
             try {
                 Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
@@ -393,7 +407,9 @@ public class WakeListeningService extends Service {
                     deliverReply(appName + " खोल रहा हूँ।");
                     return true;
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+                // Try the next installed variant, e.g. WhatsApp Messenger/Business.
+            }
         }
         deliverReply(appName + " इस फोन में इंस्टॉल नहीं मिला।");
         return true;
