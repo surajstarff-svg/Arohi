@@ -364,7 +364,9 @@ public class WakeListeningService extends Service {
         // This rejects fluent ASR hallucinations that are not user requests.
         return value.matches("(?s).*(क्या|क्यों|कैसे|कहाँ|कहां|कब|कौन|किसने|कितना|कितनी|कितने|बताओ|बताइए|समझाओ|समझाइए|खोजो|ढूँढो|ढूंढो|सर्च|गणना|जोड़ो|घटाओ|अनुवाद|मतलब|जानकारी|समाचार|मौसम|समय|तारीख|कौन सा|कौनसी|कौन-सा|मुझे बताओ|मुझे समझाओ|कर सकते हो|कर दो|करना है|चाहिए).*")
                 || value.matches("(?s).*(\\b(what|who|where|when|why|how|which|whose|whom|tell me|explain|search|find|look up|calculate|translate|summarize|please|can you|could you|show me|open|launch|start|hello|hi)\\b).*")
-                || value.endsWith("?") || value.endsWith("?");
+                // Whisper may return Hindi speech in Latin letters, e.g. "tum kya-kya kar sakte ho".
+                || value.matches("(?s).*(\\b(kya|kyun|kyu|kaise|kahan|kab|kaun|kisne|kitna|kitni|kitne|batao|bataiye|samjhao|samjhaiye|dhundo|dhoondo|suno|kar|sakte|sakta|sakti|ho|hai|hain)\\b).*")
+                || value.endsWith("?");
     }
 
     /**
