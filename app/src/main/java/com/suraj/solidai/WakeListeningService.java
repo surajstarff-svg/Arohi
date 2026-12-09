@@ -6,6 +6,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.media.AudioManager;
+import android.hardware.camera2.CameraManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -297,6 +299,8 @@ public class WakeListeningService extends Service {
         }
         broadcast(ACTION_TRANSCRIPT, spoken);
 
+        if (dispatchPhoneFeature(spoken, normalized)) return;
+
         if (JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.SLEEP) {
             commandMode = false;
             getSharedPreferences("solid_memory", MODE_PRIVATE).edit()
@@ -353,6 +357,140 @@ public class WakeListeningService extends Service {
         if ((JarvisIntentClassifier.classify(normalized) == JarvisIntentClassifier.Intent.OPEN_APP
                 || looksLikeAppLaunch) && tryOpenApp(spoken)) return;
         answerInBackground(spoken);
+    }
+
+    /**
+     * Direct, permission-aware Android actions. Actions that Android restricts
+     * (notably Wi-Fi toggling) open the relevant system panel instead.
+     * Messaging and calling only open the system composer/dialer; they never
+     * send or place a call silently.
+     */
+    private boolean dispatchPhoneFeature(String spoken, String normalized) {
+        String q = normalized == null ? "" : normalized.toLowerCase(Locale.ROOT);
+        boolean torch = q.matches("(?s).*(टॉर्च|torch|flashlight|फ्लैशलाइट).*");
+        if (torch) {
+            boolean turnOn = q.matches("(?s).*(चालू|ऑन|on|जला).*");
+            boolean turnOff = q.matches("(?s).*(बंद|ऑफ|off).*");
+            if (!turnOn && !turnOff) {
+                deliverReply("टॉर्च चालू या बंद—क्या करना है?");
+                return true;
+            }
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                reportError("JAR-006", "TORCH_PERMISSION", "टॉर्च के लिए JARVIS को कैमरा अनुमति चाहिए।", spoken);
+                return true;
+            }
+            try {
+                CameraManager camera = (CameraManager) getSystemService(CAMERA_SERVICE);
+                if (camera == null) throw new IllegalStateException("Camera सेवा उपलब्ध नहीं है");
+                String selected = null;
+                for (String id : camera.getCameraIdList()) {
+                    android.hardware.camera2.CameraCharacteristics chars =
+                            camera.getCameraCharacteristics(id);
+                    Boolean flash = chars.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                    Integer facing = chars.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+                    if (Boolean.TRUE.equals(flash)
+                            && (facing == null || facing == android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK)) {
+                        selected = id; break;
+                    }
+                }
+                if (selected == null) {
+                    reportError("JAR-011", "TORCH", "इस फोन के कैमरे में टॉर्च उपलब्ध नहीं मिली।", spoken);
+                } else {
+                    camera.setTorchMode(selected, turnOn);
+                    deliverReply(turnOn ? "टॉर्च चालू कर दी।" : "टॉर्च बंद कर दी।");
+                }
+            } catch (Exception e) {
+                reportError("JAR-011", "TORCH", "Android टॉर्च नियंत्रित नहीं कर पाया: " + safeMessage(e), spoken);
+            }
+            return true;
+        }
+
+        boolean volume = q.matches("(?s).*(आवाज़|आवाज|वॉल्यूम|volume|ध्वनि|साउंड|sound).*");
+        if (volume) {
+            AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (audio == null) {
+                reportError("JAR-011", "VOLUME", "Android की ऑडियो सेवा उपलब्ध नहीं है।", spoken);
+                return true;
+            }
+            if (q.matches("(?s).*(बढ़ा|बढ़ा|तेज|ऊपर|increase|up|raise).*")) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+                deliverReply("मीडिया आवाज़ बढ़ा दी।");
+            } else if (q.matches("(?s).*(कम|घटा|नीचे|धीमा|decrease|down|lower).*")) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                deliverReply("मीडिया आवाज़ कम कर दी।");
+            } else if (q.matches("(?s).*(म्यूट|mute|बंद).*")) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+                deliverReply("मीडिया आवाज़ म्यूट कर दी।");
+            } else if (q.matches("(?s).*(अनम्यूट|unmute|चालू).*")) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI);
+                deliverReply("मीडिया आवाज़ अनम्यूट कर दी।");
+            } else {
+                deliverReply("आवाज़ बढ़ाने, कम करने या म्यूट करने के लिए कहिए।");
+            }
+            return true;
+        }
+
+        if (q.matches("(?s).*(वाई.?फाई|wi.?fi|wifi).*")
+                && q.matches("(?s).*(खोल|सेटिंग|चालू|बंद|ऑन|ऑफ|open|on|off|enable|disable).*")) {
+            try {
+                Intent settings = new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS);
+                settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(settings);
+                deliverReply("Wi-Fi सेटिंग खोल दी है। Android सुरक्षा के कारण यहाँ से स्विच खुद नहीं बदल सकता; आप वहाँ चालू या बंद कर सकते हैं।");
+            } catch (Exception e) {
+                reportError("JAR-011", "WIFI_SETTINGS", "Wi-Fi सेटिंग नहीं खुल सकी: " + safeMessage(e), spoken);
+            }
+            return true;
+        }
+
+        if (q.matches("(?s).*(कैमरा|camera|फोटो खींच|तस्वीर खींच).*")
+                && q.matches("(?s).*(खोल|ओपन|open|शुरू|चालू|खींच|ले लो|take).*")) {
+            try {
+                Intent camera = new Intent("android.media.action.IMAGE_CAPTURE");
+                camera.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (camera.resolveActivity(getPackageManager()) == null) {
+                    reportError("JAR-004", "CAMERA_APP", "इस फोन में कैमरा ऐप उपलब्ध नहीं मिला।", spoken);
+                } else {
+                    startActivity(camera);
+                    deliverReply("कैमरा खोल रहा हूँ। फोटो लेने से पहले आप स्क्रीन पर पुष्टि करें।");
+                }
+            } catch (Exception e) {
+                reportError("JAR-005", "CAMERA_APP", "कैमरा ऐप नहीं खुल सका: " + safeMessage(e), spoken);
+            }
+            return true;
+        }
+
+        if (q.matches("(?s).*(कॉल|फोन लगाओ|call|dial).*")) {
+            try {
+                Intent dial = new Intent(Intent.ACTION_DIAL);
+                dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(dial);
+                deliverReply("फोन डायलर खोल दिया है। नंबर जाँचकर कॉल आप स्वयं शुरू करें।");
+            } catch (Exception e) {
+                reportError("JAR-005", "DIALER", "फोन डायलर नहीं खुल सका: " + safeMessage(e), spoken);
+            }
+            return true;
+        }
+
+        if (q.matches("(?s).*(मैसेज|संदेश|एसएमएस|sms|message).*")
+                && q.matches("(?s).*(खोल|भेज|लिख|करो|open|send|write|compose).*")) {
+            try {
+                Intent sms = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"));
+                sms.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(sms);
+                deliverReply("मैसेज ऐप खोल दिया है। संदेश जाँचकर भेजने का बटन आप दबाएँ।");
+            } catch (Exception e) {
+                reportError("JAR-005", "MESSAGES", "मैसेज ऐप नहीं खुल सका: " + safeMessage(e), spoken);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private String safeMessage(Exception error) {
+        String message = error == null ? "" : error.getMessage();
+        if (message == null || message.trim().isEmpty()) return "विवरण उपलब्ध नहीं है";
+        return message.length() > 180 ? message.substring(0, 180) : message;
     }
 
     private boolean isLikelyUserRequest(String text) {
