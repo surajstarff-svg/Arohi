@@ -10,11 +10,14 @@ android {
         applicationId 'com.suraj.solidai'
         minSdk 26
         targetSdk 35
-        versionCode 22
-        versionName '3.1'
+        versionCode 23
+        versionName '3.2'
     }
 }
 
 dependencies {
     implementation 'com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5'
+    // sherpa-onnx exposes Kotlin-based model configuration classes at runtime.
+    // Bundle Kotlin Intrinsics explicitly so OfflineWhisperModelConfig can load.
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
 }
